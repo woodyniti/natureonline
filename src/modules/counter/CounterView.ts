@@ -2,7 +2,8 @@ import { Product } from '../../types';
 import { ProductService } from '../../services/productService';
 import { SealSearchEngine, SealSearchParams, SealSearchResult } from './sealSearchEngine';
 import { CounterService, CounterCartItem } from '../../services/counterService';
-import { LabelGenerator, LabelSize } from './labelGenerator';
+import { LabelModal } from './LabelModal';
+import { QuotationModal } from './QuotationModal';
 import { escapeHTML } from '../../utils/formatters';
 import { getProductPurchasePriceTHB, calcProfitMetrics } from '../../utils/pricing';
 
@@ -12,17 +13,14 @@ export class CounterView {
   private searchResults: SealSearchResult[] = [];
   private cart: CounterCartItem[] = [];
   private currentShopId: string;
-
-  // Label Modal State
-  private labelProduct: Product | null = null;
-  private labelSize: LabelSize = 'SMALL_BAG';
-  private labelCopies = 1;
-  private labelIncludePrice = true;
-  private labelIncludeVat = true;
+  private quotationModal: QuotationModal;
+  private labelModal: LabelModal;
 
   constructor(container: HTMLElement, shopId = '90c6e123-c6ed-4499-88d9-28edb3768d72') {
     this.container = container;
     this.currentShopId = shopId;
+    this.quotationModal = new QuotationModal(this.container, this.currentShopId);
+    this.labelModal = new LabelModal(this.container);
   }
 
   async init(): Promise<void> {
@@ -261,10 +259,15 @@ export class CounterView {
                 </div>
               </div>
 
-              <!-- Checkout Button -->
-              <button id="btn-checkout" class="btn btn-primary" style="width: 100%; margin-top: 14px; padding: 12px; font-size: 15px; font-weight: 700;" disabled>
-                💳 ชำระเงิน & ออกใบเสร็จ (SO)
-              </button>
+              <!-- Cart Action Buttons -->
+              <div style="display: flex; gap: 8px; margin-top: 14px;">
+                <button id="btn-open-quote-modal" class="btn btn-outline" style="flex: 1; padding: 10px 4px; font-size: 12px; font-weight: 700; color: #0284c7; border-color: #38bdf8; background: #f0f9ff;" disabled>
+                  📄 เสนอราคา (B2B)
+                </button>
+                <button id="btn-checkout" class="btn btn-primary" style="flex: 1.3; padding: 10px 6px; font-size: 13px; font-weight: 700;" disabled>
+                  💳 ชำระเงิน & บิล (SO)
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -420,6 +423,7 @@ export class CounterView {
     const discountEl = this.container.querySelector('#cart-discount');
     const grandtotalEl = this.container.querySelector('#cart-grandtotal');
     const checkoutBtn = this.container.querySelector<HTMLButtonElement>('#btn-checkout');
+    const quoteBtn = this.container.querySelector<HTMLButtonElement>('#btn-open-quote-modal');
 
     if (!container) return;
 
@@ -436,6 +440,7 @@ export class CounterView {
       if (discountEl) discountEl.textContent = '-฿0.00';
       if (grandtotalEl) grandtotalEl.textContent = '฿0.00';
       if (checkoutBtn) checkoutBtn.disabled = true;
+      if (quoteBtn) quoteBtn.disabled = true;
       return;
     }
 
@@ -484,92 +489,7 @@ export class CounterView {
     if (discountEl) discountEl.textContent = `-฿${totalDiscount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
     if (grandtotalEl) grandtotalEl.textContent = `฿${grandtotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
     if (checkoutBtn) checkoutBtn.disabled = this.cart.length === 0;
-  }
-
-  private openLabelModal(product: Product): void {
-    this.labelProduct = product;
-    const modal = this.container.querySelector('#label-modal') as HTMLElement;
-    const content = this.container.querySelector('#label-modal-content');
-    if (!modal || !content) return;
-
-    this.renderLabelModalContent(content);
-    modal.style.display = 'flex';
-  }
-
-  private renderLabelModalContent(content: Element): void {
-    if (!this.labelProduct) return;
-    const p = this.labelProduct;
-
-    const labelHtml = LabelGenerator.renderLabelHTML(p, {
-      size: this.labelSize,
-      includePrice: this.labelIncludePrice,
-      includeVat: this.labelIncludeVat,
-      includeBarcode: true
-    });
-
-    content.innerHTML = `
-      <div style="display: flex; gap: 16px; margin-bottom: 16px;">
-        <div style="flex: 1;">
-          <div class="input-group" style="margin-bottom: 10px;">
-            <label style="font-size: 12px;">ขนาดสติกเกอร์ (Label Size)</label>
-            <select id="modal-label-size" class="form-select">
-              <option value="SMALL_BAG" ${this.labelSize === 'SMALL_BAG' ? 'selected' : ''}>🏷 ซองเล็ก 50x30 mm (Small Pouch)</option>
-              <option value="STANDARD_STICKER" ${this.labelSize === 'STANDARD_STICKER' ? 'selected' : ''}>📦 สติกเกอร์ทั่วไป 70x40 mm</option>
-              <option value="SHIPPING_BOX" ${this.labelSize === 'SHIPPING_BOX' ? 'selected' : ''}>🚚 กล่องส่งสินค้า 100x150 mm</option>
-            </select>
-          </div>
-
-          <div class="input-group" style="margin-bottom: 10px;">
-            <label style="font-size: 12px;">จำนวนดวงที่ต้องการพิมพ์ (1-100)</label>
-            <input type="number" id="modal-label-copies" value="${this.labelCopies}" min="1" max="100" class="form-input" />
-          </div>
-
-          <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 10px;">
-            <label style="font-size: 12px; display: flex; align-items: center; gap: 6px;">
-              <input type="checkbox" id="modal-label-price" ${this.labelIncludePrice ? 'checked' : ''} />
-              <span>พิมพ์ราคาขายบนสติกเกอร์</span>
-            </label>
-            <label style="font-size: 12px; display: flex; align-items: center; gap: 6px;">
-              <input type="checkbox" id="modal-label-vat" ${this.labelIncludeVat ? 'checked' : ''} />
-              <span>ระบุ (Inc. VAT)</span>
-            </label>
-          </div>
-        </div>
-
-        <div style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-          <div style="font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 8px;">ตัวอย่างสติกเกอร์ (Live Preview)</div>
-          <div id="label-live-preview">${labelHtml}</div>
-        </div>
-      </div>
-    `;
-
-    // Bind modal preview updates
-    const sizeSelect = content.querySelector<HTMLSelectElement>('#modal-label-size');
-    const copiesInput = content.querySelector<HTMLInputElement>('#modal-label-copies');
-    const priceCheck = content.querySelector<HTMLInputElement>('#modal-label-price');
-    const vatCheck = content.querySelector<HTMLInputElement>('#modal-label-vat');
-
-    const updatePreview = () => {
-      this.labelSize = (sizeSelect?.value as LabelSize) || 'SMALL_BAG';
-      this.labelCopies = Math.min(100, Math.max(1, parseInt(copiesInput?.value || '1', 10) || 1));
-      this.labelIncludePrice = priceCheck?.checked || false;
-      this.labelIncludeVat = vatCheck?.checked || false;
-
-      const previewBox = content.querySelector('#label-live-preview');
-      if (previewBox && this.labelProduct) {
-        previewBox.innerHTML = LabelGenerator.renderLabelHTML(this.labelProduct, {
-          size: this.labelSize,
-          includePrice: this.labelIncludePrice,
-          includeVat: this.labelIncludeVat,
-          includeBarcode: true
-        });
-      }
-    };
-
-    sizeSelect?.addEventListener('change', updatePreview);
-    copiesInput?.addEventListener('input', updatePreview);
-    priceCheck?.addEventListener('change', updatePreview);
-    vatCheck?.addEventListener('change', updatePreview);
+    if (quoteBtn) quoteBtn.disabled = this.cart.length === 0;
   }
 
   private async handleCheckout(): Promise<void> {
@@ -682,30 +602,22 @@ export class CounterView {
 
     // Reset Filters button
     this.container.querySelector('#btn-reset-filters')?.addEventListener('click', () => {
-      const idInput = this.container.querySelector<HTMLInputElement>('#search-id');
-      const odInput = this.container.querySelector<HTMLInputElement>('#search-od');
-      const wInput = this.container.querySelector<HTMLInputElement>('#search-w');
+      ['#search-id', '#search-od', '#search-w', '#search-query'].forEach(s => {
+        const inp = this.container.querySelector<HTMLInputElement>(s);
+        if (inp) inp.value = '';
+      });
+      ['#search-cat', '#search-type', '#search-mat'].forEach(s => {
+        const sel = this.container.querySelector<HTMLSelectElement>(s);
+        if (sel) sel.value = 'ALL';
+      });
+      const inStock = this.container.querySelector<HTMLInputElement>('#search-instock');
+      if (inStock) inStock.checked = false;
+      const sub = this.container.querySelector<HTMLInputElement>('#search-substitutes');
+      if (sub) sub.checked = true;
       const tolInput = this.container.querySelector<HTMLInputElement>('#search-tol');
-      const queryInput = this.container.querySelector<HTMLInputElement>('#search-query');
-      const catSelect = this.container.querySelector<HTMLSelectElement>('#search-cat');
-      const typeSelect = this.container.querySelector<HTMLSelectElement>('#search-type');
-      const matSelect = this.container.querySelector<HTMLSelectElement>('#search-mat');
-      const inStockCheck = this.container.querySelector<HTMLInputElement>('#search-instock');
-      const subCheck = this.container.querySelector<HTMLInputElement>('#search-substitutes');
       const tolVal = this.container.querySelector('#tol-val');
-
-      if (idInput) idInput.value = '';
-      if (odInput) odInput.value = '';
-      if (wInput) wInput.value = '';
-      if (queryInput) queryInput.value = '';
-      if (catSelect) catSelect.value = 'ALL';
-      if (typeSelect) typeSelect.value = 'ALL';
-      if (matSelect) matSelect.value = 'ALL';
-      if (inStockCheck) inStockCheck.checked = false;
-      if (subCheck) subCheck.checked = true;
       if (tolInput) tolInput.value = '0.5';
       if (tolVal) tolVal.textContent = '0.5';
-
       this.executeSearch();
     });
 
@@ -741,7 +653,7 @@ export class CounterView {
       if (printBtn) {
         const idx = parseInt(printBtn.dataset.idx || '-1', 10);
         if (idx >= 0 && this.searchResults[idx]) {
-          this.openLabelModal(this.searchResults[idx].product);
+          this.labelModal.open(this.searchResults[idx].product);
         }
       }
     });
@@ -808,33 +720,14 @@ export class CounterView {
       }
     });
 
+    // Quotation modal button
+    this.container.querySelector('#btn-open-quote-modal')?.addEventListener('click', () => {
+      this.quotationModal.open(this.cart);
+    });
+
     // Checkout button
     this.container.querySelector('#btn-checkout')?.addEventListener('click', () => {
       this.handleCheckout();
-    });
-
-    // Label Modal buttons
-    const labelModal = this.container.querySelector('#label-modal') as HTMLElement;
-    this.container.querySelector('#btn-close-label-modal')?.addEventListener('click', () => {
-      if (labelModal) labelModal.style.display = 'none';
-    });
-    this.container.querySelector('#btn-cancel-label')?.addEventListener('click', () => {
-      if (labelModal) labelModal.style.display = 'none';
-    });
-
-    this.container.querySelector('#btn-do-print-label')?.addEventListener('click', () => {
-      if (!this.labelProduct) return;
-      const copies = this.labelCopies;
-      const singleLabel = LabelGenerator.renderLabelHTML(this.labelProduct, {
-        size: this.labelSize,
-        includePrice: this.labelIncludePrice,
-        includeVat: this.labelIncludeVat,
-        includeBarcode: true
-      });
-
-      const allLabels = Array(copies).fill(singleLabel).join('\n');
-      LabelGenerator.printLabels(allLabels, `Label - ${this.labelProduct.sku}`);
-      if (labelModal) labelModal.style.display = 'none';
     });
   }
 }

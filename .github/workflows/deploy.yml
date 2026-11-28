@@ -26,14 +26,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies & Build
+        run: |
+          npm ci
+          npm run build
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # เผยแพร่ทั้งโฟลเดอร์ (เว็บเป็น static ไฟล์เดียว index.html)
-          path: '.'
+          path: 'dist'
 
   # Stage 2: เผยแพร่ขึ้น GitHub Pages (แยก Job เพื่อรอให้อาร์ติแฟกต์พร้อม 100% ป้องกัน Race Condition)
   deploy:

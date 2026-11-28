@@ -1,13 +1,13 @@
 {
   "name": "sealthai-dashboard",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "SEALTHAI ERP & Shop Dashboard with Vite + TypeScript Architecture",
   "main": "sealthai_ai_bot_server.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node -e \"const fs=require('fs'); fs.copyFileSync('index.html', 'dist/index.html'); if(fs.existsSync('.nojekyll')) fs.copyFileSync('.nojekyll', 'dist/.nojekyll');\"",
     "preview": "vite preview",
-    "test": "tsx tests/pricing.test.ts && tsx tests/rop.test.ts && tsx tests/counter.test.ts",
+    "test": "tsx tests/pricing.test.ts && tsx tests/rop.test.ts && tsx tests/counter.test.ts && tsx tests/quotation.test.ts",
     "typecheck": "tsc --noEmit",
     "start": "node sealthai_ai_bot_server.js"
   },

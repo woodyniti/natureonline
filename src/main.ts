@@ -26,6 +26,9 @@ export async function bootstrapApp(containerId = 'app') {
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
+          <a href="index.html" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; padding:6px 14px; border-radius:8px; font-weight:700; font-size:13px; transition:all 0.15s;" title="สลับไปใช้งานระบบเดิม v4.17">
+            <span>🔙 สลับไปหน้าจอเดิม v4.17</span>
+          </a>
           <span style="background:#ecfdf5; color:#047857; padding:4px 12px; border-radius:9999px; font-weight:600; font-size:12px;">
             ● Supabase Live (2,043 Ledger Tx)
           </span>
