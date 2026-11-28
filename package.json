@@ -5,7 +5,7 @@
   "main": "sealthai_ai_bot_server.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node -e \"const fs=require('fs'); fs.copyFileSync('index.html', 'dist/index.html'); if(fs.existsSync('.nojekyll')) fs.copyFileSync('.nojekyll', 'dist/.nojekyll');\"",
+    "build": "tsc --noEmit && vite build && node scripts/prepare-dist.js",
     "preview": "vite preview",
     "test": "tsx tests/pricing.test.ts && tsx tests/rop.test.ts && tsx tests/counter.test.ts && tsx tests/quotation.test.ts",
     "typecheck": "tsc --noEmit",

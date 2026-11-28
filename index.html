@@ -65,6 +65,17 @@ if ('serviceWorker' in navigator) {
 <script src="marketplace_sale_adjust.js"></script>
 <script src="tax_analysis_module.js"></script>
 <script>
+// ── Defensive Fallbacks for Marketplace & Summary Helpers ──
+if (typeof window.ensureLazadaSummary !== 'function') {
+  window.ensureLazadaSummary = async function() { return []; };
+}
+if (typeof window.ensureShopeeFeeData !== 'function') {
+  window.ensureShopeeFeeData = async function() { return []; };
+}
+if (typeof window.ensureShopeeOrderReconciliation !== 'function') {
+  window.ensureShopeeOrderReconciliation = async function() { return []; };
+}
+
 // ── Core Early Auth & Bootstrap Module (Guaranteed Global Scope) ──
 var SUPABASE_URL_KEY = 'shopflow_url';
 var SUPABASE_KEY_KEY = 'shopflow_key';
