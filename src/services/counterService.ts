@@ -2,7 +2,7 @@ import { sb } from '../config/supabase';
 import { Product } from '../types';
 import { InventoryLedgerService } from './inventoryLedger';
 import { getProductPurchasePriceTHB } from '../utils/pricing';
-import { escapeHTML } from '../utils/formatters';
+import { escapeHTML, formatErrorMessage } from '../utils/formatters';
 
 export interface CounterCartItem {
   product: Product;
@@ -170,7 +170,7 @@ export class CounterService {
         // Rollback created order to prevent orphaned unbacked sale
         await sb.from('order_items').delete().eq('order_id', orderId);
         await sb.from('orders').delete().eq('id', orderId);
-        const errMsg = ledgerErr instanceof Error ? ledgerErr.message : String(ledgerErr);
+        const errMsg = formatErrorMessage(ledgerErr);
         throw new Error(`การตัดสต็อกล้มเหลว (${item.product.sku}): ${errMsg}. ยกเลิกคำสั่งซื้อเรียบร้อยแล้ว`);
       }
     }

@@ -30,7 +30,7 @@ export class InventoryLedgerService {
     if (unitCost === undefined) {
       const { data: p, error: fetchErr } = await sb
         .from('products')
-        .select('purchase_price, buy_price, application_note, note')
+        .select('purchase_price, current_cost, application_note, internal_note')
         .eq('id', payload.product_id)
         .eq('shop_id', payload.shop_id)
         .single();

@@ -4,7 +4,7 @@ import { SealSearchEngine, SealSearchParams, SealSearchResult } from './sealSear
 import { CounterService, CounterCartItem } from '../../services/counterService';
 import { LabelModal } from './LabelModal';
 import { QuotationModal } from './QuotationModal';
-import { escapeHTML } from '../../utils/formatters';
+import { escapeHTML, formatErrorMessage } from '../../utils/formatters';
 import { getProductPurchasePriceTHB, calcProfitMetrics } from '../../utils/pricing';
 
 export class CounterView {
@@ -36,7 +36,7 @@ export class CounterView {
       this.allProducts = await ProductService.getAllProductsChunked({
         shopId: this.currentShopId,
         chunkSize: 1000,
-        columns: 'id, shop_id, sku, name, category, seal_type, material, inner_diameter, outer_diameter, width, unit_dim, sell_price, purchase_price, buy_price, current_cost, stock_qty, factory_stock, brand, part_no, supplier_sku, active, application_note, note, internal_note'
+        columns: 'id, shop_id, sku, name, category, seal_type, material, inner_diameter, outer_diameter, width, unit_dim, sell_price, purchase_price, current_cost, stock_qty, factory_stock, brand, part_no, supplier_sku, active, application_note, internal_note'
       });
 
       if (statusEl) {
@@ -51,7 +51,7 @@ export class CounterView {
     } catch (err: unknown) {
       console.error('[CounterView] Load error:', err);
       if (statusEl) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = formatErrorMessage(err);
         statusEl.innerHTML = `<span style="color:#ef4444;">โหลดข้อมูลสินค้าล้มเหลว: ${escapeHTML(msg)}</span>`;
       }
     }
@@ -568,7 +568,7 @@ export class CounterView {
       this.executeSearch();
     } catch (err: unknown) {
       console.error('[CounterView] Checkout failed:', err);
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatErrorMessage(err);
       alert(`การชำระเงินขัดข้อง: ${msg}`);
     } finally {
       if (checkoutBtn) {

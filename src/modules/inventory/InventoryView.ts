@@ -1,7 +1,7 @@
 import { InventoryLedgerService } from '../../services/inventoryLedger';
 import { InventoryService } from '../../services/inventoryService';
 import { ProductService } from '../../services/productService';
-import { fmt, fmtB, formatDateThai, escapeHTML } from '../../utils/formatters';
+import { fmt, fmtB, formatDateThai, escapeHTML, formatErrorMessage } from '../../utils/formatters';
 import { InventoryTransaction, WarehouseLocation } from '../../types/inventory';
 
 export class InventoryView {
@@ -201,7 +201,7 @@ export class InventoryView {
         </table>
       `;
     } catch (e: unknown) {
-      tableContainer.innerHTML = `<div style="padding:24px; color:#dc2626;">เกิดข้อผิดพลาดในการโหลดประวัติ: ${escapeHTML(e instanceof Error ? e.message : String(e))}</div>`;
+      tableContainer.innerHTML = `<div style="padding:24px; color:#dc2626;">เกิดข้อผิดพลาดในการโหลดประวัติ: ${escapeHTML(formatErrorMessage(e))}</div>`;
     }
   }
 
@@ -308,7 +308,7 @@ export class InventoryView {
         this.loadStats();
         this.loadLedger();
       } catch (err: unknown) {
-        alert(`เกิดข้อผิดพลาด: ${err instanceof Error ? err.message : String(err)}`);
+        alert(`เกิดข้อผิดพลาด: ${formatErrorMessage(err)}`);
         submitBtn.disabled = false;
         submitBtn.textContent = 'ยืนยันบันทึกสต็อก';
       }
@@ -417,7 +417,7 @@ export class InventoryView {
         this.loadStats();
         this.loadLedger();
       } catch (err: unknown) {
-        alert(`เกิดข้อผิดพลาด: ${err instanceof Error ? err.message : String(err)}`);
+        alert(`เกิดข้อผิดพลาด: ${formatErrorMessage(err)}`);
         submitBtn.disabled = false;
         submitBtn.textContent = 'ยืนยันการโอนย้าย';
       }

@@ -109,7 +109,7 @@ export class ROPEngine {
     // 2. Fetch all products chunked (bypasses 1,000-row limit)
     const prods = await ProductService.getAllProductsChunked({
       shopId,
-      columns: 'id, sku, name, brand, preferred_supplier_id, stock_qty, factory_stock, min_safety_stock_qty, manual_reorder_point, moq, pack_size, purchase_price, buy_price, current_cost, application_note, note, internal_note'
+      columns: 'id, sku, name, brand, preferred_supplier_id, stock_qty, factory_stock, min_safety_stock_qty, manual_reorder_point, moq, pack_size, purchase_price, current_cost, application_note, internal_note'
     });
 
     const alerts: ROPItemAlert[] = [];

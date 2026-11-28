@@ -1,6 +1,6 @@
 import { ROPEngine, SupplierPOSuggestion } from './ropEngine';
 import { PurchasingService, SaveDraftPOPayload } from '../../services/purchasingService';
-import { fmt, fmtB, escapeHTML } from '../../utils/formatters';
+import { fmt, fmtB, escapeHTML, formatErrorMessage } from '../../utils/formatters';
 
 export class ROPView {
   private container: HTMLElement;
@@ -160,7 +160,7 @@ export class ROPView {
       });
 
     } catch (err: unknown) {
-      listContainer.innerHTML = `<div style="padding:24px; color:#dc2626;">เกิดข้อผิดพลาดในการวิเคราะห์ ROP: ${escapeHTML(err instanceof Error ? err.message : String(err))}</div>`;
+      listContainer.innerHTML = `<div style="padding:24px; color:#dc2626;">เกิดข้อผิดพลาดในการวิเคราะห์ ROP: ${escapeHTML(formatErrorMessage(err))}</div>`;
     }
   }
 
@@ -262,7 +262,7 @@ export class ROPView {
       } catch (err: unknown) {
         statusDiv.style.display = 'block';
         statusDiv.style.color = '#dc2626';
-        statusDiv.textContent = `เกิดข้อผิดพลาดในการบันทึก: ${err instanceof Error ? err.message : String(err)}`;
+        statusDiv.textContent = `เกิดข้อผิดพลาดในการบันทึก: ${formatErrorMessage(err)}`;
         confirmBtn.disabled = false;
         confirmBtn.textContent = '✓ ยืนยันบันทึกใบสั่งซื้อ PO อีกครั้ง';
       }

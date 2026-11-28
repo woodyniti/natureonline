@@ -51,3 +51,23 @@ export function escapeHTML(str: unknown): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+/**
+ * Safely extracts a readable error message from any Error, PostgREST error, or exception object.
+ */
+export function formatErrorMessage(err: unknown): string {
+  if (!err) return 'Unknown error';
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object') {
+    const record = err as Record<string, unknown>;
+    if (typeof record.message === 'string' && record.message.trim()) return record.message;
+    if (typeof record.error_description === 'string') return record.error_description;
+    if (typeof record.details === 'string' && record.details.trim()) return record.details;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return String(err);
+    }
+  }
+  return String(err);
+}

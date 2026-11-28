@@ -71,7 +71,7 @@ export class InventoryService {
     // 1. Fetch unit_cost once to ensure exact cost parity between both ledger rows
     const { data: p } = await sb
       .from('products')
-      .select('purchase_price, buy_price, current_cost, application_note, note, internal_note')
+      .select('purchase_price, current_cost, application_note, internal_note')
       .eq('id', payload.product_id)
       .eq('shop_id', payload.shop_id)
       .single();
@@ -146,7 +146,7 @@ export class InventoryService {
   static async getInventoryOverview(shopId: string) {
     const prods = await ProductService.getAllProductsChunked({
       shopId,
-      columns: 'id, sku, name, stock_qty, factory_stock, purchase_price, buy_price, current_cost, application_note, note, internal_note'
+      columns: 'id, sku, name, stock_qty, factory_stock, purchase_price, current_cost, application_note, internal_note'
     });
 
     let totalShopUnits = 0;
