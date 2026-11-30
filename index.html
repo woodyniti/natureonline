@@ -21794,8 +21794,8 @@ async function saveGRLandedAdjustment(encodedKey) {
     await loadStockHistory();
     openGRDocumentDetail(encodedKey);
   } catch(err) {
-    const migrationHint = /add_gr_landed_cost|schema cache|function.*not found/i.test(err?.message||'')
-      ? ' กรุณาให้ผู้ดูแลรัน supabase_gr_landed_adjustment_v414.sql ใน Supabase SQL Editor ก่อน' : '';
+    const migrationHint = /add_gr_landed_cost|schema cache|function.*not found|ความละเอียดต้นทุน/i.test(err?.message||'')
+      ? ' (แนะนำ: รัน supabase_fix_gr_landed_cost_precision.sql ใน Supabase SQL Editor)' : '';
     toast('ปรับ Landed Cost ไม่สำเร็จ: ' + (err?.message||String(err)) + migrationHint, 'error');
   } finally {
     _savingGRLanded = false;
