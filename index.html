@@ -11894,16 +11894,25 @@ async function saveOrder() {
 }
 
 // ── Tracking URL map ──────────────────────────────────
+function thailandPostTrackUrl(trackNo) {
+  const clean = String(trackNo || '').trim();
+  return clean
+    ? `https://track.thailandpost.co.th/?trackNumber=${encodeURIComponent(clean)}`
+    : 'https://track.thailandpost.co.th/';
+}
+
 const CARRIERS = [
   // SPX ต้องมาก่อน Flash เพราะ pattern TH+ตัวเลข+ตัวอักษร ซ้อนทับกัน
-  { name:'SPX Express', pattern:/^TH\d{10,13}[A-Z]$/i,      url: t=>`https://spx.co.th/track?${t}` },
-  { name:'Flash',       pattern:/^TH\d{14,16}$/i,            url: t=>`https://www.flashexpress.co.th/tracking/?se=${t}` },
-  { name:'Kerry',       pattern:/^[A-Z]{2}\d{9}[A-Z]{2}$/i, url: t=>`https://th.kerryexpress.com/en/track/?track=${t}` },
-  { name:'J&T',         pattern:/^[68]\d{14}$/,              url: t=>`https://www.jtexpress.co.th/index/query/gexp.html?billcode=${t}` },
-  { name:'NIM Express', pattern:/^NIM\d+$/i,                 url: t=>`https://nimexpress.com/web/p/tracking?trackingNo=${t}` },
-  { name:'Best Express',pattern:/^BT\d{12}$/i,               url: t=>`https://www.best-inc.co.th/track/?numbers=${t}` },
-  { name:'DHL',         pattern:/^\d{10,12}$/,               url: t=>`https://www.dhl.com/th-en/home/tracking/tracking-parcel.html?inputValue=${t}&submit=1` },
-  { name:'ThaiPost',    pattern:/^[A-Z]{2}\d{8}[A-Z]{2}$/i, url: t=>`https://track.thailandpost.co.th/?trackNumber=${t}` },
+  { name:'SPX Express', pattern:/^TH\d{10,13}[A-Z]$/i,      url: t=>`https://spx.co.th/track?${encodeURIComponent(t.trim())}` },
+  { name:'Flash',       pattern:/^TH\d{14,16}$/i,            url: t=>`https://www.flashexpress.co.th/tracking/?se=${encodeURIComponent(t.trim())}` },
+  // ThaiPost ต้องมาก่อน Kerry เพราะ EMS/ลงทะเบียนไทยลงท้าย TH มี 2 ตัวอักษร + 9 ตัวเลข + TH
+  { name:'ThaiPost',    pattern:/^[A-Z]{2}\d{8,9}TH$/i,      url: t=>thailandPostTrackUrl(t) },
+  { name:'Kerry',       pattern:/^[A-Z]{2}\d{9}[A-Z]{2}$/i, url: t=>`https://th.kerryexpress.com/en/track/?track=${encodeURIComponent(t.trim())}` },
+  { name:'J&T',         pattern:/^[68]\d{14}$/,              url: t=>`https://www.jtexpress.co.th/index/query/gexp.html?billcode=${encodeURIComponent(t.trim())}` },
+  { name:'NIM Express', pattern:/^NIM\d+$/i,                 url: t=>`https://nimexpress.com/web/p/tracking?trackingNo=${encodeURIComponent(t.trim())}` },
+  { name:'Best Express',pattern:/^BT\d{12}$/i,               url: t=>`https://www.best-inc.co.th/track/?numbers=${encodeURIComponent(t.trim())}` },
+  { name:'DHL',         pattern:/^\d{10,12}$/,               url: t=>`https://www.dhl.com/th-en/home/tracking/tracking-parcel.html?inputValue=${encodeURIComponent(t.trim())}&submit=1` },
+  { name:'ThaiPost',    pattern:/^[A-Z]{2}\d{8}[A-Z]{2}$/i, url: t=>thailandPostTrackUrl(t) },
   { name:'Lalamove',    pattern:/^LLM/i,                      url: t=>`https://www.lalamove.com/` },
 ];
 
@@ -11913,15 +11922,16 @@ function detectCarrier(trackNo) {
 }
 
 function trackingLink(trackNo) {
-  if (!trackNo) return '';
-  const carrier = detectCarrier(trackNo);
+  const clean = String(trackNo || '').trim();
+  if (!clean) return '';
+  const carrier = detectCarrier(clean);
   if (!carrier) {
-    // fallback: SPX Express
-    return `<a href="https://spx.co.th/track?${trackNo}" target="_blank"
-      style="font-size:11px;color:var(--accent);text-decoration:none;margin-left:6px">🔗 SPX Express</a>`;
+    // fallback: ไปรษณีย์ไทย (Thailand Post)
+    return `<a href="${thailandPostTrackUrl(clean)}" target="_blank" rel="noopener noreferrer"
+      style="font-size:11px;color:#be123c;text-decoration:none;margin-left:6px">📮 เช็คไปรษณีย์ไทย</a>`;
   }
-  return `<a href="${carrier.url(trackNo)}" target="_blank"
-    style="font-size:11px;color:var(--accent);text-decoration:none;margin-left:6px">🔗 ${carrier.name}</a>`;
+  return `<a href="${carrier.url(clean)}" target="_blank" rel="noopener noreferrer"
+    style="font-size:11px;color:var(--accent);text-decoration:none;margin-left:6px">🔗 ${escapeHTML(carrier.name)}</a>`;
 }
 
 // ── edit order items state ─────────────────────────────
@@ -12715,9 +12725,10 @@ async function viewOrder(orderId) {
             <div style="font-weight:700;font-size:12.5px;color:#1e293b;margin-bottom:6px">🚚 Carrier & Tracking (ขนส่งและพัสดุ)</div>
             <div style="display:flex;gap:6px;align-items:center">
               <input id="ed-track" value="${(order.tracking_no||'').replace(/"/g,'&quot;')}" placeholder="Tracking No." style="${iStyle}" oninput="updateTrackingLink(this.value)">
+              <a id="ed-thaipost-btn" href="${thailandPostTrackUrl(order.tracking_no)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="white-space:nowrap;padding:6px 10px;font-size:12px;font-weight:700;background:#fff1f2;color:#be123c;border:1px solid #fda4af;text-decoration:none" title="ค้นหาพัสดุจากไปรษณีย์ไทย (track.thailandpost.co.th)">📮 หาจากไปรษณีย์</a>
             </div>
-            <div id="ed-carrier-hint" style="font-size:11px;color:#64748b;margin-top:3px">${detectCarrier(order.tracking_no)?'ขนส่ง: '+detectCarrier(order.tracking_no).name:''}</div>
-            <div style="margin-top:4px">${trackingLink(order.tracking_no)}</div>
+            <div id="ed-carrier-hint" style="font-size:11px;color:#64748b;margin-top:3px">${detectCarrier(order.tracking_no)?'ขนส่ง: '+escapeHTML(detectCarrier(order.tracking_no).name):''}</div>
+            <div id="ed-track-links" style="margin-top:4px">${trackingLink(order.tracking_no)}</div>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
@@ -12954,13 +12965,18 @@ async function viewOrder(orderId) {
 }
 
 function updateTrackingLink(val) {
-  const carrier = detectCarrier(val);
+  const clean = String(val || '').trim();
+  const carrier = detectCarrier(clean);
   const hint = document.getElementById('ed-carrier-hint');
+  const links = document.getElementById('ed-track-links');
+  const tpBtn = document.getElementById('ed-thaipost-btn');
+  if (tpBtn) tpBtn.href = thailandPostTrackUrl(clean);
+  if (links) links.innerHTML = trackingLink(clean);
   if (!hint) return;
   if (carrier) {
-    hint.innerHTML = `ขนส่ง: <a href="${carrier.url(val)}" target="_blank" style="color:var(--accent);text-decoration:none">${carrier.name} 🔗 ตรวจสอบพัสดุ</a>`;
-  } else if (val) {
-    hint.innerHTML = `<a href="https://spx.co.th/track?${val}" target="_blank" style="color:var(--accent);text-decoration:none">🔗 SPX Express</a>`;
+    hint.innerHTML = `ขนส่ง: <a href="${carrier.url(clean)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none">${escapeHTML(carrier.name)} 🔗 ตรวจสอบพัสดุ</a>`;
+  } else if (clean) {
+    hint.innerHTML = `ค้นหาผ่าน <a href="${thailandPostTrackUrl(clean)}" target="_blank" rel="noopener noreferrer" style="color:#be123c;text-decoration:none">📮 ไปรษณีย์ไทย (Thailand Post)</a>`;
   } else {
     hint.textContent = '';
   }
