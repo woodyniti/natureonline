@@ -8379,9 +8379,9 @@ async function orders() {
                   </div>
                 </div>
                 <div class="sap-field-row">
-                  <span class="sap-field-label">Customer Ref. No.</span>
+                  <span class="sap-field-label">Customer Ref. No.<span id="o-ref-required-mark" style="color:#ef4444;font-weight:700"> *</span></span>
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                    <input type="text" id="o-ref" placeholder="Customer Ref (Shopee)" onchange="checkDupCustomerRef(this.value,null)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                    <input type="text" id="o-ref" placeholder="เลขอ้างอิง Shopee (บังคับกรอก)" oninput="this.style.borderColor='var(--border2)'" onchange="checkDupCustomerRef(this.value,null)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
                     <input type="text" id="o-username" placeholder="@username Shopee/Lazada" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
                   </div>
                 </div>
@@ -8389,7 +8389,7 @@ async function orders() {
                 <div class="sap-field-row">
                   <span class="sap-field-label">Channel / Cur.</span>
                   <div style="display:flex;gap:6px;align-items:center">
-                    <select id="o-channel" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;font-weight:600">
+                    <select id="o-channel" onchange="syncOrderRefRequirement()" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;font-weight:600">
                       <option>Facebook</option><option selected>Shopee</option><option>Lazada</option><option>LINE</option>
                       <option>TikTok</option><option>Thaimart</option><option>Offline</option><option>อื่นๆ</option>
                     </select>
@@ -9677,6 +9677,7 @@ async function openNewOrder() {
   }
 
   updateOrderSummary();
+  if (typeof syncOrderRefRequirement === 'function') syncOrderRefRequirement();
   openModal('modal-order');
   if (typeof switchSapTab === 'function') switchSapTab('sap-new-order-window', 'contents');
   registerUnsavedForm(document.getElementById('modal-order'));
@@ -11742,8 +11743,31 @@ async function generateOrderNo(orderDate) {
   }
 }
 
+function syncOrderRefRequirement() {
+  const ch = (document.getElementById('o-channel')?.value || '').trim();
+  const isReq = /^(shopee|lazada)$/i.test(ch);
+  const mark = document.getElementById('o-ref-required-mark');
+  const refEl = document.getElementById('o-ref');
+  if (mark) mark.style.display = isReq ? 'inline' : 'none';
+  if (refEl) {
+    refEl.placeholder = isReq ? `เลขอ้างอิง ${ch} (บังคับกรอก)` : 'Customer Ref (ไม่บังคับ)';
+    if (!isReq) refEl.style.borderColor = 'var(--border2)';
+  }
+}
+
 async function saveOrder() {
   if (!orderItems.length) { toast('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ', 'error'); return; }
+  const oChannel = (document.getElementById('o-channel')?.value || '').trim();
+  const oRef = (document.getElementById('o-ref')?.value || '').trim();
+  if (/^(shopee|lazada)$/i.test(oChannel) && !oRef) {
+    toast(`ช่องทาง ${oChannel} ต้องกรอกเลขอ้างอิง (Customer Ref. No.) ก่อนบันทึก`, 'error');
+    const refEl = document.getElementById('o-ref');
+    if (refEl) {
+      refEl.style.borderColor = '#ef4444';
+      refEl.focus();
+    }
+    return;
+  }
   if (!await checkReceiptVisibilityColumn()) return;
   if (!confirmHiddenPaidReceiptItems(orderItems)) return;
   const selEmpId = document.getElementById('o-emp').value || null;
