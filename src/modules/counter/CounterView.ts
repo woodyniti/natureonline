@@ -172,8 +172,8 @@ export class CounterView {
               </div>
 
               <!-- Toggles Row -->
-              <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 10px;">
-                <div style="display: flex; gap: 16px;">
+              <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid #f1f5f9; padding-top: 10px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 12px;">
                   <label style="font-size: 12px; color: #334155; display: flex; align-items: center; gap: 6px; cursor: pointer;">
                     <input type="checkbox" id="search-instock" />
                     <span>เฉพาะที่มีสต็อกพร้อมขาย</span>
@@ -184,7 +184,7 @@ export class CounterView {
                   </label>
                 </div>
 
-                <button id="btn-submit-search" class="btn btn-primary" style="padding: 6px 18px; font-size: 13px;">
+                <button id="btn-submit-search" class="btn btn-primary" style="padding: 8px 18px; font-size: 13px;">
                   🔍 ค้นหาสินค้า
                 </button>
               </div>
@@ -192,7 +192,7 @@ export class CounterView {
 
             <!-- Results List Box -->
             <div class="card-box">
-              <div id="results-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <div id="results-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
                 <span style="font-size: 14px; font-weight: 700; color: #1e293b;">
                   ผลการค้นหา (<span id="results-count">0</span> รายการ)
                 </span>

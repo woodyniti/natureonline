@@ -59,42 +59,83 @@ export class ProductService {
     return data as Product | null;
   }
 
+  private static catalogCache = new Map<string, { data: Product[]; ts: number }>();
+  private static readonly CACHE_TTL_MS = 5 * 60 * 1000;
+
   /**
-   * Fetches ALL products in batches (chunked pagination) to completely bypass PostgREST's 1,000-row limit.
-   * Ensures accurate catalog-wide calculations across all 23,171 items.
+   * Clears the in-memory product catalog cache (e.g., after stock adjustment or forced rescan).
+   */
+  static clearCatalogCache(): void {
+    this.catalogCache.clear();
+  }
+
+  /**
+   * Fetches ALL products using parallel batched pagination (bypasses PostgREST's 1,000-row limit)
+   * with an in-memory cache so tab switches across Counter, Inventory, and ROP are instant.
    */
   static async getAllProductsChunked(options: {
     shopId?: string;
     chunkSize?: number;
     columns?: string;
+    forceRefresh?: boolean;
   } = {}): Promise<Product[]> {
     const chunkSize = options.chunkSize || 1000;
     const cols = options.columns || '*';
-    let offset = 0;
-    const allProducts: Product[] = [];
-
-    while (true) {
-      let query = sb
-        .from('products')
-        .select(cols)
-        .eq('active', true);
-
-      if (options.shopId) query = query.eq('shop_id', options.shopId);
-
-      query = query
-        .order('id', { ascending: true })
-        .range(offset, offset + chunkSize - 1);
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      if (!data || data.length === 0) break;
-      allProducts.push(...(data as unknown as Product[]));
-
-      if (data.length < chunkSize) break;
-      offset += chunkSize;
+    const cacheKey = `${options.shopId || 'all'}::${cols}`;
+    const cached = this.catalogCache.get(cacheKey);
+    if (!options.forceRefresh && cached && (Date.now() - cached.ts) < this.CACHE_TTL_MS) {
+      return cached.data;
     }
 
+    let firstQuery = sb
+      .from('products')
+      .select(cols, { count: 'exact' })
+      .eq('active', true);
+
+    if (options.shopId) firstQuery = firstQuery.eq('shop_id', options.shopId);
+
+    const { data: firstData, count, error: firstErr } = await firstQuery
+      .order('id', { ascending: true })
+      .range(0, chunkSize - 1);
+
+    if (firstErr) throw firstErr;
+    const firstRows = (firstData || []) as unknown as Product[];
+    const total = count ?? firstRows.length;
+
+    if (total <= chunkSize || firstRows.length < chunkSize) {
+      this.catalogCache.set(cacheKey, { data: firstRows, ts: Date.now() });
+      return firstRows;
+    }
+
+    const offsets: number[] = [];
+    for (let offset = chunkSize; offset < total; offset += chunkSize) {
+      offsets.push(offset);
+    }
+
+    const allProducts: Product[] = [...firstRows];
+    const CONCURRENCY = 6;
+    for (let i = 0; i < offsets.length; i += CONCURRENCY) {
+      const batch = offsets.slice(i, i + CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map(async (offset) => {
+          let q = sb
+            .from('products')
+            .select(cols)
+            .eq('active', true);
+          if (options.shopId) q = q.eq('shop_id', options.shopId);
+          const { data, error } = await q
+            .order('id', { ascending: true })
+            .range(offset, offset + chunkSize - 1);
+          if (error) throw error;
+          return (data || []) as unknown as Product[];
+        })
+      );
+      for (const rows of batchResults) {
+        allProducts.push(...rows);
+      }
+    }
+
+    this.catalogCache.set(cacheKey, { data: allProducts, ts: Date.now() });
     return allProducts;
   }
 

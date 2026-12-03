@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   APP_NAME: 'SEALTHAI ERP & Shop Dashboard',
-  VERSION: '5.0.0',
+  VERSION: '5.1.0',
   DEFAULT_CURRENCY: 'THB',
   VAT_RATE: 0.07, // 7%
   WAREHOUSES: {

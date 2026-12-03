@@ -20,16 +20,16 @@ export class InventoryView {
 
   async render() {
     this.container.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-        <div>
+      <div class="view-header-row">
+        <div style="min-width:0;">
           <h2 style="margin:0; font-size:20px; color:#1e293b;">ระบบจัดการคลังสินค้า &amp; ประวัติสต็อกคู่ (Double-Entry Ledger)</h2>
           <p style="margin:4px 0 0 0; font-size:13px; color:#64748b;">ติดตามความเคลื่อนไหวสต็อกหน้าร้านและโรงงานแบบเรียลไทม์ ตรวจสอบย้อนกลับได้ 100%</p>
         </div>
-        <div style="display:flex; gap:10px;">
-          <button id="btn-open-adjust" style="background:#2563eb; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:13px;">
+        <div class="view-header-actions">
+          <button id="btn-open-adjust" class="btn btn-primary">
             ➕ ปรับยอดสต็อก (Adjustment)
           </button>
-          <button id="btn-open-transfer" style="background:#059669; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:13px;">
+          <button id="btn-open-transfer" class="btn" style="background:#059669; color:#fff;">
             🔄 โอนย้ายคลัง (Transfer)
           </button>
         </div>
@@ -60,9 +60,9 @@ export class InventoryView {
       </div>
 
       <!-- Ledger Filters -->
-      <div style="background:#fff; border:1px solid #e2e8f0; border-radius:12px 12px 0 0; padding:16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+      <div style="background:#fff; border:1px solid #e2e8f0; border-radius:12px 12px 0 0; padding:14px 16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <input type="text" id="filter-doc-no" placeholder="ค้นหาเลขที่เอกสาร (เช่น SO-..., GR-...)" 
-               style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; width:260px;" />
+               class="form-input" style="flex:1 1 220px; min-width:0;" />
         <select id="filter-warehouse" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
           <option value="">ทุกคลังสินค้า</option>
           <option value="SHOP">หน้าร้าน (SHOP)</option>

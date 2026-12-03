@@ -13,44 +13,42 @@ export async function bootstrapApp(containerId = 'app') {
   const defaultShopId = '90c6e123-c6ed-4499-88d9-28edb3768d72';
 
   container.innerHTML = `
-    <div style="font-family: Sarabun, sans-serif; max-width: 1280px; margin: 0 auto; padding: 24px;">
+    <div class="app-shell">
       <!-- Header -->
-      <header style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #e2e8f0; padding-bottom:16px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <div style="background:#2563eb; color:#fff; width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px;">
-            ST
-          </div>
-          <div>
-            <h1 style="margin:0; font-size:22px; color:#1e293b;">SEALTHAI ERP &amp; Enterprise Dashboard</h1>
-            <p style="margin:2px 0 0 0; color:#64748b; font-size:13px;">Vite + TypeScript Core • Double-Entry Inventory Ledger • ROP Engine</p>
+      <header class="app-header">
+        <div class="app-brand">
+          <div class="app-brand-logo">ST</div>
+          <div style="min-width:0;">
+            <h1 class="app-brand-title">SEALTHAI ERP &amp; Enterprise Dashboard</h1>
+            <p class="app-brand-sub">Vite + TypeScript Core • Double-Entry Inventory Ledger • ROP Engine</p>
           </div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <a href="index.html" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; padding:6px 14px; border-radius:8px; font-weight:700; font-size:13px; transition:all 0.15s;" title="สลับไปใช้งานระบบเดิม v4.17">
+        <div class="app-header-actions">
+          <a href="index.html" class="app-switch-btn" title="สลับไปใช้งานระบบเดิม v4.17">
             <span>🔙 สลับไปหน้าจอเดิม v4.17</span>
           </a>
-          <span style="background:#ecfdf5; color:#047857; padding:4px 12px; border-radius:9999px; font-weight:600; font-size:12px;">
-            ● Supabase Live (2,043 Ledger Tx)
+          <span style="background:#ecfdf5; color:#047857; padding:4px 10px; border-radius:9999px; font-weight:600; font-size:12px; white-space:nowrap;">
+            ● Supabase Live
           </span>
-          <span style="background:#eff6ff; color:#1d4ed8; padding:4px 12px; border-radius:9999px; font-weight:600; font-size:12px;">
+          <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:9999px; font-weight:600; font-size:12px; white-space:nowrap;">
             v${APP_CONFIG.VERSION}
           </span>
         </div>
       </header>
 
       <!-- Navigation Tabs -->
-      <nav style="display:flex; gap:8px; margin:20px 0; border-bottom:1px solid #e2e8f0; padding-bottom:12px; flex-wrap:wrap;">
-        <button id="tab-btn-counter" class="tab-btn active-tab" style="background:#2563eb; color:#fff; border:none; padding:10px 18px; border-radius:8px; font-weight:600; font-size:14px; cursor:pointer;">
-          🎯 ค้นหาซีล &amp; ขายหน้าร้าน (Smart Search &amp; Counter POS)
+      <nav class="app-nav">
+        <button id="tab-btn-counter" class="tab-btn active-tab">
+          🎯 ค้นหาซีล &amp; ขายหน้าร้าน (Counter POS)
         </button>
-        <button id="tab-btn-inv" class="tab-btn" style="background:#f1f5f9; color:#475569; border:none; padding:10px 18px; border-radius:8px; font-weight:600; font-size:14px; cursor:pointer;">
-          📦 คลังสินค้า &amp; ประวัติสต็อกคู่ (Inventory &amp; Ledger)
+        <button id="tab-btn-inv" class="tab-btn">
+          📦 คลังสินค้า &amp; สต็อกคู่ (Inventory &amp; Ledger)
         </button>
-        <button id="tab-btn-rop" class="tab-btn" style="background:#f1f5f9; color:#475569; border:none; padding:10px 18px; border-radius:8px; font-weight:600; font-size:14px; cursor:pointer;">
+        <button id="tab-btn-rop" class="tab-btn">
           🛒 วางแผนสั่งซื้ออัตโนมัติ (Auto PO &amp; ROP)
         </button>
-        <button id="tab-btn-cat" class="tab-btn" style="background:#f1f5f9; color:#475569; border:none; padding:10px 18px; border-radius:8px; font-weight:600; font-size:14px; cursor:pointer;">
-          🔍 แคตตาล็อก &amp; ตรวจสอบต้นทุนจริง (Catalog &amp; Min Cost)
+        <button id="tab-btn-cat" class="tab-btn">
+          🔍 แคตตาล็อก &amp; ต้นทุนจริง (Min Cost)
         </button>
       </nav>
 
@@ -94,19 +92,13 @@ export async function bootstrapApp(containerId = 'app') {
 
   const setTab = (activeBtn: HTMLElement | null, activeContent: HTMLElement | null) => {
     [btnCounter, btnInv, btnRop, btnCat].forEach(b => {
-      if (b) {
-        b.style.background = '#f1f5f9';
-        b.style.color = '#475569';
-      }
+      if (b) b.classList.remove('active-tab');
     });
     [contentCounter, contentInv, contentRop, contentCat].forEach(c => {
       if (c) c.style.display = 'none';
     });
 
-    if (activeBtn) {
-      activeBtn.style.background = '#2563eb';
-      activeBtn.style.color = '#fff';
-    }
+    if (activeBtn) activeBtn.classList.add('active-tab');
     if (activeContent) {
       activeContent.style.display = 'block';
     }

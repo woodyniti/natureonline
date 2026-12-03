@@ -14,12 +14,12 @@ export class ROPView {
 
   async render() {
     this.container.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-        <div>
+      <div class="view-header-row">
+        <div style="min-width:0;">
           <h2 style="margin:0; font-size:20px; color:#1e293b;">ระบบวางแผนสั่งซื้ออัตโนมัติ (Auto PO &amp; ROP Engine)</h2>
           <p style="margin:4px 0 0 0; font-size:13px; color:#64748b;">วิเคราะห์สินค้า 23,171 รายการ คำนวณยอดสั่งตาม MOQ และรวมเป็น Draft PO ตาม Supplier อัตโนมัติ (อิงราคา Min)</p>
         </div>
-        <button id="btn-refresh-rop" style="background:#2563eb; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:13px;">
+        <button id="btn-refresh-rop" class="btn btn-primary">
           🔄 สแกนวิเคราะห์สต็อกใหม่
         </button>
       </div>
@@ -91,17 +91,17 @@ export class ROPView {
 
       listContainer.innerHTML = res.suggestions.map((s, idx) => `
         <div style="background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:20px; overflow:hidden;">
-          <div style="background:#f8fafc; border-bottom:1px solid #e2e8f0; padding:16px 20px; display:flex; justify-content:space-between; align-items:center;">
-            <div>
+          <div style="background:#f8fafc; border-bottom:1px solid #e2e8f0; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div style="min-width:0;">
               <span style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">ผู้จำหน่าย (Supplier)</span>
               <h3 style="margin:2px 0 0 0; font-size:16px; color:#1e293b;">${escapeHTML(s.supplier_name)}</h3>
             </div>
-            <div style="display:flex; align-items:center; gap:16px;">
-              <div style="text-align:right;">
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
                 <span style="font-size:12px; color:#64748b;">รวม ${fmt(s.total_items)} รายการ (${fmt(s.total_units)} ชิ้น)</span>
-                <div style="font-size:16px; font-weight:700; color:#059669;">งบสั่งซื้อ: ${fmtB(s.total_investment)}</div>
+                <div style="font-size:15px; font-weight:700; color:#059669;">งบสั่งซื้อ: ${fmtB(s.total_investment)}</div>
               </div>
-              <button class="btn-create-po" data-index="${idx}" style="background:#059669; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:600; cursor:pointer; font-size:13px;">
+              <button class="btn-create-po btn" data-index="${idx}" style="background:#059669; color:#fff;">
                 📝 ออกใบสั่งซื้อร่าง (Draft PO)
               </button>
             </div>
