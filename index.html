@@ -742,8 +742,12 @@ tbody td:first-child { color: var(--text); }
    behind the footer and make the footer appear halfway through the list. */
 #modal-batch-po .modal { height: min(94vh, 900px); overflow: hidden; }
 #modal-batch-po .sap-window { min-height: 0; }
+#modal-batch-po .sap-header-bar,
+#modal-batch-po .sap-panel,
+#modal-batch-po .sap-tabs { flex: 0 0 auto; }
+#modal-batch-po .sap-tab-pane { min-height: 0; }
 #modal-batch-po .sap-tab-pane.active { min-height: 0; max-height: none !important; flex: 1 1 auto; overflow: auto !important; }
-#modal-batch-po .sap-tab-pane[data-pane="contents"].active { overflow: hidden !important; }
+#modal-batch-po .sap-tab-pane[data-pane="contents"].active { display: flex; flex-direction: column; overflow: hidden !important; }
 #modal-batch-po .sap-tab-pane[data-pane="contents"] .sap-matrix-wrap { min-height: 0; max-height: none !important; overflow: auto !important; }
 #modal-batch-po .sap-footer { flex: 0 0 auto; }
 .sap-matrix-table {
@@ -40883,7 +40887,7 @@ async function openBatchSOtoPOModal() {
 
         <!-- 4. Tab Panes -->
         <!-- Tab 1: Contents -->
-        <div class="sap-tab-pane active" data-pane="contents" style="padding:10px 14px;overflow-y:auto;flex:1;max-height:calc(92vh - 340px);display:flex;flex-direction:column;box-sizing:border-box">
+        <div class="sap-tab-pane active" data-pane="contents" style="padding:10px 14px;overflow-y:auto;flex:1;max-height:calc(92vh - 340px);box-sizing:border-box">
           <!-- Toolbar Controls -->
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-bottom:none;border-radius:6px 6px 0 0">
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px">
@@ -40927,7 +40931,7 @@ async function openBatchSOtoPOModal() {
         </div>
 
         <!-- Tab 2: Logistics -->
-        <div class="sap-tab-pane" data-pane="logistics" style="padding:16px 20px;overflow-y:auto;min-height:320px">
+        <div class="sap-tab-pane" data-pane="logistics" style="padding:16px 20px;overflow-y:auto">
           <div style="max-width:750px;font-size:13px">
             <div style="font-weight:700;font-size:14px;margin-bottom:12px;color:#1e293b;border-bottom:1px solid #cbd5e1;padding-bottom:6px">🚚 Logistics & Delivery Information (สถานที่จัดส่ง & ผู้ขาย)</div>
             <div class="sap-field-row" style="grid-template-columns:160px 1fr;margin-bottom:10px">
@@ -40950,7 +40954,7 @@ async function openBatchSOtoPOModal() {
         </div>
 
         <!-- Tab 3: Accounting -->
-        <div class="sap-tab-pane" data-pane="accounting" style="padding:16px 20px;overflow-y:auto;min-height:320px">
+        <div class="sap-tab-pane" data-pane="accounting" style="padding:16px 20px;overflow-y:auto">
           <div style="max-width:750px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:16px">
             <div style="font-weight:700;font-size:14px;margin-bottom:8px;color:#1e293b">💳 Accounting & Payment Terms (เงื่อนไขการเงิน & ภาษี)</div>
             <div style="font-size:12.5px;color:#64748b;line-height:1.6;margin-bottom:12px">
@@ -40968,7 +40972,7 @@ async function openBatchSOtoPOModal() {
         </div>
 
         <!-- Tab 4: Notes -->
-        <div class="sap-tab-pane" data-pane="notes" style="padding:16px 20px;overflow-y:auto;min-height:320px">
+        <div class="sap-tab-pane" data-pane="notes" style="padding:16px 20px;overflow-y:auto">
           <div class="form-group" style="margin:0;max-width:800px">
             <label style="font-size:12.5px;font-weight:700;color:#475569;margin-bottom:6px;display:block">หมายเหตุใบสั่งซื้อ (Remarks / PO Note)</label>
             <textarea id="bpo-note" rows="5" placeholder="ข้อความหมายเหตุที่จะระบุในใบสั่งซื้อ เช่น สั่งผลิต/จัดซื้อตามรายการขาย Sales Orders รวม..." style="width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;font-size:13px"></textarea>
