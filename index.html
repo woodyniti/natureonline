@@ -1535,6 +1535,9 @@ tbody td:first-child { color: var(--text); }
 .po-copy-btn:hover { background:#f0f7ff;border-color:var(--blue); }
 .po-copy-btn svg { width:14px!important;height:14px!important;flex-shrink:0; }
 @media (max-width:768px) { .po-copy-btn { min-height:42px;padding:9px 12px;font-size:12px; } }
+.mini-copy-btn { display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:1px 5px;margin-left:4px;background:#fff;border:1px solid #cbd5e1;border-radius:4px;color:#475569;font-size:10px;font-weight:600;cursor:pointer;vertical-align:middle;line-height:1.2;transition:all 0.12s; }
+.mini-copy-btn:hover { background:#eff6ff;border-color:#3b82f6;color:#1d4ed8; }
+.mini-copy-btn svg { width:10px!important;height:10px!important;flex-shrink:0; }
 /* ── Owner Dashboard v2 ── */
 .period-tabs { display:flex;background:var(--bg3);border-radius:12px;padding:4px;gap:2px;margin-bottom:20px;overflow-x:auto; }
 .period-tab { flex:1;min-width:64px;padding:8px 12px;border:none;background:none;border-radius:9px;font-size:13px;font-weight:500;color:var(--text3);cursor:pointer;transition:all 0.15s;white-space:nowrap;text-align:center; }
@@ -2391,6 +2394,38 @@ const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function poCopyButton(value, label) {
   if (!value) return '';
   return '<button type="button" class="po-copy-btn" data-copy="'+escapeHTML(value)+'" onclick="event.stopPropagation();copyText(this.dataset.copy,this)" title="คัดลอก '+escapeHTML(label)+'">'+COPY_ICON+' คัดลอก '+escapeHTML(label)+'</button>';
+}
+
+function miniCopyBtn(value, label = '') {
+  const v = String(value ?? '').trim();
+  if (!v || v === '-') return '';
+  const lbl = label ? `คัดลอก ${label}` : 'คัดลอก';
+  return `<button type="button" class="mini-copy-btn" data-copy="${escapeHTML(v)}" onclick="event.stopPropagation();copyText(this.dataset.copy,this)" title="${escapeHTML(lbl)}: ${escapeHTML(v)}">${COPY_ICON}</button>`;
+}
+
+function resolveCustomerCode(obj) {
+  if (!obj) return '';
+  if (obj.customer_code && String(obj.customer_code).trim()) return String(obj.customer_code).trim();
+  if (obj.code && String(obj.code).trim()) return String(obj.code).trim();
+  if (typeof findCustomerClubData === 'function') {
+    const found = findCustomerClubData(obj);
+    if (found && found.code && String(found.code).trim()) return String(found.code).trim();
+  }
+  return '';
+}
+
+function resolveSupplierCode(obj) {
+  if (!obj) return '';
+  if (obj.supplier_code && String(obj.supplier_code).trim()) return String(obj.supplier_code).trim();
+  if (obj.code && String(obj.code).trim()) return String(obj.code).trim();
+  if (typeof allSuppliers !== 'undefined' && Array.isArray(allSuppliers)) {
+    const sid = obj.supplier_id;
+    const sname = String(obj.supplier_name || '').trim().toLowerCase();
+    const sup = (sid ? allSuppliers.find(s => s.id === sid) : null) ||
+                (sname ? allSuppliers.find(s => String(s.name || '').trim().toLowerCase() === sname) : null);
+    if (sup && sup.code && String(sup.code).trim()) return String(sup.code).trim();
+  }
+  return '';
 }
 
 function skuChip(sku) {
@@ -8838,6 +8873,7 @@ async function loadOrders() {
         o.customer_username, o.customer_social, o.customer_contact,
         o.customer_phone, o.tracking_no, o.channel, o.payment_method,
         o.note, o.internal_note, getOrderInternalNote(o), o.customer_address,
+        resolveCustomerCode(o),
         o.employee_id ? empMap[o.employee_id] : ''
       ];
       if (baseFields.some(v => smartWildcardMatch(v, search))) return true;
@@ -9026,8 +9062,9 @@ async function loadOrders() {
                       (cleanItemName ? prodByName[cleanItemName] : null) || 
                       (it.sku ? prodBySku[it.sku.trim().toLowerCase()] : null) ||
                       (cleanItemName ? prodBySku[cleanItemName] : null);
-            const partNoTxt = p?.part_no ? ` <span style="font-size:9.5px;color:var(--text3);background:var(--bg3);padding:1px 4px;border-radius:3px;font-family:var(--mono)" title="Part No">#${escapeHTML(p.part_no)}</span>` : '';
-            const skuTxt = (it.sku || p?.sku) ? ` <span style="font-size:9.5px;color:var(--accent);background:#eff6ff;padding:1px 4px;border-radius:3px;font-family:var(--mono)" title="SKU">[${escapeHTML(it.sku || p.sku)}]</span>` : '';
+            const partNoTxt = p?.part_no ? ` <span style="font-size:9.5px;color:var(--text3);background:var(--bg3);padding:1px 4px;border-radius:3px;font-family:var(--mono)" title="Part No">#${escapeHTML(p.part_no)}</span>${miniCopyBtn(p.part_no, 'Part No')}` : '';
+            const itemCodeVal = it.sku || p?.sku || '';
+            const skuTxt = itemCodeVal ? ` <span style="font-size:9.5px;color:var(--accent);background:#eff6ff;padding:1px 4px;border-radius:3px;font-family:var(--mono)" title="Item Code / SKU">[${escapeHTML(itemCodeVal)}]</span>${miniCopyBtn(itemCodeVal, 'Item Code')}` : '';
             const poMatch = isItemInPO(it);
             const isPoReceived = poMatch && (poMatch.status === 'received' || poMatch.status === 'completed' || Number(poMatch.qty_received || 0) >= Number(it.qty || 1));
             const poTag = poMatch 
@@ -9047,7 +9084,7 @@ async function loadOrders() {
                   : '');
 
             let stockHtml = '';
-            let nameHtml = escapeHTML(it.product_name || p?.name || '');
+            let nameHtml = `${escapeHTML(it.product_name || p?.name || '')}${miniCopyBtn(it.product_name || p?.name || '', 'Item Description')}`;
             let quickAddBtn = '';
             let factoryStockHtml = '';
             if (p && p.id) {
@@ -9138,21 +9175,21 @@ async function loadOrders() {
           </td>
           <td class="col-order">
             <div style="font-weight:600">${o.order_date||'-'}</div>
-            <div class="font-mono" style="font-size:11px;color:var(--text3)">${o.order_no||'-'}</div>
+            <div class="font-mono" style="font-size:11px;color:var(--text3)">${escapeHTML(o.order_no||'-')}${miniCopyBtn(o.order_no, 'เลขที่ SO')}</div>
             ${delBadge}
             ${boBadge}
             ${sapBadge}
             ${pLogBadge}
-            ${o.customer_social?`<div class="font-mono" style="font-size:11px;color:var(--blue)">📄 ${o.customer_social}</div>`:''}
+            ${o.customer_social?`<div class="font-mono" style="font-size:11px;color:var(--blue)">📄 ${escapeHTML(o.customer_social)}${miniCopyBtn(o.customer_social, 'Reference')}</div>`:''}
             ${shopeeReconciliationBadge(o)}
             ${lazadaReconciliationBadge(o)}
-            ${hasAR?`<div style="margin-top:3px"><span class="badge badge-blue" style="font-size:10px;cursor:pointer" onclick="showPage('arinvoice');setTimeout(()=>openARDetail('${linkedAR.id}'),250)" title="คลิกดู AR Invoice ${escapeHTML(linkedAR.ar_no)}">📄 ${escapeHTML(linkedAR.ar_no)}</span></div>`:''}
+            ${hasAR?`<div style="margin-top:3px"><span class="badge badge-blue" style="font-size:10px;cursor:pointer" onclick="showPage('arinvoice');setTimeout(()=>openARDetail('${linkedAR.id}'),250)" title="คลิกดู AR Invoice ${escapeHTML(linkedAR.ar_no)}">📄 ${escapeHTML(linkedAR.ar_no)}</span>${miniCopyBtn(linkedAR.ar_no, 'เลขที่ AR')}</div>`:''}
             ${hasPO?`<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px">${linkedPOs.map(po=>{
               const isRec = po.status === 'received' || po.status === 'completed';
               const bStyle = isRec ? 'background:#dcfce7;color:#166534;border:1px solid #86efac' : 'background:#f0fdf4;color:#15803d;border:1px solid #86efac';
               const pIcon = isRec ? '✓' : '🛒';
               const pLabel = isRec ? `${po.po_no} (รับแล้ว)` : po.po_no;
-              return `<span class="badge" style="${bStyle};font-size:10px;font-weight:700;cursor:pointer;padding:1px 6px;border-radius:6px;display:inline-flex;align-items:center;gap:3px" onclick="showPage('purchase');setTimeout(()=>viewPO('${po.po_id}'),250)" title="คลิกดูใบสั่งซื้อ PO: ${escapeHTML(po.po_no)} (${escapeHTML(po.supplier_name||'Supplier')}${isRec?' - รับเข้าแล้ว':''})">${pIcon} ${escapeHTML(pLabel)}</span>`;
+              return `<span class="badge" style="${bStyle};font-size:10px;font-weight:700;cursor:pointer;padding:1px 6px;border-radius:6px;display:inline-flex;align-items:center;gap:3px" onclick="showPage('purchase');setTimeout(()=>viewPO('${po.po_id}'),250)" title="คลิกดูใบสั่งซื้อ PO: ${escapeHTML(po.po_no)} (${escapeHTML(po.supplier_name||'Supplier')}${isRec?' - รับเข้าแล้ว':''})">${pIcon} ${escapeHTML(pLabel)}</span>${miniCopyBtn(po.po_no, 'เลขที่ PO')}`;
             }).join('')}</div>`:''}
             ${(()=>{
               const inote = getOrderInternalNote(o);
@@ -9160,6 +9197,7 @@ async function loadOrders() {
             })()}
           </td>
           <td class="col-customer">
+            ${(()=>{ const cCode = resolveCustomerCode(o); return cCode ? `<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}</div>` : ''; })()}
             ${o.company_name ? `<div style="font-weight:700;color:var(--text);font-size:13.5px">🏢 ${escapeHTML(o.company_name)}</div>` : ''}
             ${(!o.company_name || (o.customer_name && o.customer_name.trim().toLowerCase() !== o.company_name.trim().toLowerCase() && _normalizeCompName(o.customer_name) !== _normalizeCompName(o.company_name))) ? `<div style="font-weight:${o.company_name?'500':'600'};color:${o.company_name?'var(--text2)':'var(--text)'}">${escapeHTML(o.customer_name||'-')}</div>` : ''}
             ${(()=>{ const em = (typeof getOrderCustomerEmail === 'function' ? getOrderCustomerEmail(o) : (o.customer_email || '')); return em ? `<div style="font-size:11px;color:#0284c7;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="อีเมล: ${escapeHTML(em)}">✉️ ${escapeHTML(em)}</div>` : ''; })()}
@@ -9207,6 +9245,7 @@ async function loadOrders() {
     <div class="mobile-only" style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px;cursor:pointer;box-shadow:0 1px 4px rgba(99,115,150,0.08)" onclick="viewOrder('${o.id}')">
       <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px">
         <div>
+          ${(()=>{ const cCode = resolveCustomerCode(o); return cCode ? `<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}</div>` : ''; })()}
           ${o.company_name ? `<div style="font-weight:700;font-size:14px;color:var(--text)">🏢 ${escapeHTML(o.company_name)}</div>` : ''}
           ${(!o.company_name || (o.customer_name && o.customer_name.trim().toLowerCase() !== o.company_name.trim().toLowerCase() && _normalizeCompName(o.customer_name) !== _normalizeCompName(o.company_name))) ? `<div style="font-weight:${o.company_name?'500':'600'};font-size:${o.company_name?'13px':'14px'};color:${o.company_name?'var(--text2)':'var(--text)'}">${escapeHTML(o.customer_name||'ไม่ระบุชื่อ')}</div>` : ''}
           ${(()=>{ const em = (typeof getOrderCustomerEmail === 'function' ? getOrderCustomerEmail(o) : (o.customer_email || '')); return em ? `<div style="font-size:11px;color:#0284c7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="อีเมล: ${escapeHTML(em)}">✉️ ${escapeHTML(em)}</div>` : ''; })()}
@@ -12627,7 +12666,8 @@ async function viewOrder(orderId) {
             <div class="sap-field-row">
               <span class="sap-field-label">Name</span>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                <input value="${(order.customer_name||'').replace(/"/g,'&quot;')}" readonly style="${iStyle};background:#f8fafc;color:#475569;font-weight:600" title="ชื่อลูกค้าที่ระบุ">
+                ${(()=>{ const cCode = resolveCustomerCode(order); return cCode ? `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}` : ''; })()}
+                <input value="${(order.customer_name||'').replace(/"/g,'&quot;')}" readonly style="${iStyle};background:#f8fafc;color:#475569;font-weight:600;flex:1;min-width:140px" title="ชื่อลูกค้าที่ระบุ">
                 ${order.customer_phone ? `<span style="font-size:11px;color:#64748b;white-space:nowrap" title="เบอร์โทร">📞 ${escapeHTML(order.customer_phone)}</span>` : ''}
                 ${orderCustomerEmail ? `<span style="font-size:11px;color:#0284c7;white-space:nowrap" title="อีเมล">✉️ ${escapeHTML(orderCustomerEmail)}</span>` : ''}
               </div>
@@ -12659,8 +12699,8 @@ async function viewOrder(orderId) {
             <div class="sap-field-row">
               <span class="sap-field-label">Customer Ref. No.</span>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                <input id="ed-ref" value="${(order.customer_social||'').replace(/"/g,'&quot;')}" placeholder="Customer Ref (Shopee)" onchange="checkDupCustomerRef(this.value,'${order.id}');renderEditProfitBox()" style="${iStyle}">
-                <input id="ed-username" value="${(order.customer_username||'').replace(/"/g,'&quot;')}" placeholder="@user Shopee/Lazada" style="${iStyle}">
+                <div style="display:flex;align-items:center;gap:2px"><input id="ed-ref" value="${(order.customer_social||'').replace(/"/g,'&quot;')}" placeholder="Customer Ref (Shopee)" onchange="checkDupCustomerRef(this.value,'${order.id}');renderEditProfitBox()" style="${iStyle}">${miniCopyBtn(order.customer_social, 'Customer Ref.')}</div>
+                <div style="display:flex;align-items:center;gap:2px"><input id="ed-username" value="${(order.customer_username||'').replace(/"/g,'&quot;')}" placeholder="@user Shopee/Lazada" style="${iStyle}">${miniCopyBtn(order.customer_username, 'Username')}</div>
               </div>
             </div>
             <div id="ed-mechanic-club-banner" style="margin:4px 0 6px 0"></div>
@@ -25528,10 +25568,12 @@ async function loadQuotes() {
     '<th onclick="toggleQuoteSort(\'status\')" style="cursor:pointer" title="คลิกเพื่อเรียงตามสถานะ">สถานะ ⇕</th>' +
     '<th>ใช้ได้ถึง</th><th></th>' +
     '</tr></thead><tbody>' +
-    rows.map(q=>'<tr style="cursor:pointer" onclick="viewQuote(&quot;'+q.id+'&quot;)">'+
+    rows.map(q=>{
+      const qCode = resolveCustomerCode(q);
+      return '<tr style="cursor:pointer" onclick="viewQuote(&quot;'+q.id+'&quot;)">'+
       '<td>'+q.quote_date+'</td>'+
-      '<td class="font-mono" style="font-size:12px;color:var(--text3)">'+( q.quote_no||'-')+'</td>'+
-      '<td style="font-weight:500">'+(q.customer_name||'-')+'</td>'+
+      '<td class="font-mono" style="font-size:12px;color:var(--text3)">'+escapeHTML(q.quote_no||'-')+miniCopyBtn(q.quote_no,'เลขที่ใบเสนอราคา')+'</td>'+
+      '<td style="font-weight:500">'+(qCode?'<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-right:5px">'+escapeHTML(qCode)+'</span>'+miniCopyBtn(qCode,'รหัสลูกค้า')+' ':'')+escapeHTML(q.customer_name||'-')+'</td>'+
       '<td style="font-size:12px;color:var(--text2)">'+(empMap[q.employee_id]||'-')+'</td>'+
       '<td class="text-right font-mono text-accent">'+fmtB(q.total_amount)+'</td>'+
       '<td>'+quoteBadge(q.status)+'</td>'+
@@ -25540,7 +25582,7 @@ async function loadQuotes() {
         '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();viewQuote(&quot;'+q.id+'&quot;)">ดู</button>'+
         '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();duplicateQuote(&quot;'+q.id+'&quot;)" title="ทำซ้ำ (Duplicate) ใบเสนอราคา">📋 ทำซ้ำ</button>'+
       '</div></td>'+
-    '</tr>').join('')+
+    '</tr>'; }).join('')+
     '</tbody></table></div>' +
     '<div class="mobile-only">' +
     rows.map(q=>'<div class="order-card" onclick="viewQuote(&quot;'+q.id+'&quot;)" style="cursor:pointer">'+
@@ -27080,18 +27122,18 @@ async function viewQuote(qtId) {
       '<div class="sap-panel">' +
         '<div class="sap-form-grid">' +
           '<div>' +
-            '<div class="sap-field-row"><span class="sap-field-label">Customer</span><div style="font-weight:700;color:#0f172a">'+formatCustomerDisplayName(qt.customer_name, meta.company_name, qt.customer_contact)+'</div></div>' +
+            '<div class="sap-field-row"><span class="sap-field-label">Customer</span><div style="font-weight:700;color:#0f172a">'+(()=>{ const qCode = resolveCustomerCode(qt); return qCode ? '<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px">🏷️ '+escapeHTML(qCode)+'</span>'+miniCopyBtn(qCode,'รหัสลูกค้า')+' ' : ''; })()+formatCustomerDisplayName(qt.customer_name, meta.company_name, qt.customer_contact)+'</div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label">Contact Person</span><div style="color:#334155">'+(qt.customer_contact ? escapeHTML(qt.customer_contact)+(meta.contact_position ? ' ('+escapeHTML(meta.contact_position)+')' : '') : '-')+'</div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label">Phone & Email</span><div style="color:#334155">'+(qt.customer_phone ? escapeHTML(qt.customer_phone) : '-')+(meta.contact_email ? ' · <span style="color:var(--blue)">'+escapeHTML(meta.contact_email)+'</span>' : '')+'</div></div>' +
-            '<div class="sap-field-row"><span class="sap-field-label">Customer Ref.</span><div style="color:#334155">'+(qt.customer_social ? escapeHTML(qt.customer_social) : '-')+(meta.customer_username ? ' (@'+escapeHTML(meta.customer_username)+')' : '')+'</div></div>' +
+            '<div class="sap-field-row"><span class="sap-field-label">Customer Ref.</span><div style="color:#334155">'+(qt.customer_social ? escapeHTML(qt.customer_social)+miniCopyBtn(qt.customer_social,'Customer Ref.') : '-')+(meta.customer_username ? ' (@'+escapeHTML(meta.customer_username)+')' : '')+'</div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label">Channel / Cur.</span><div style="display:flex;gap:6px;align-items:center"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe">'+escapeHTML(meta.channel||'LINE')+'</span><span style="font-weight:700;color:#64748b;font-size:11.5px">THB (฿)</span></div></div>' +
           '</div>' +
           '<div>' +
-            '<div class="sap-field-row"><span class="sap-field-label">No.</span><div style="font-weight:800;color:#0369a1">'+(qt.quote_no||'-')+' <span style="font-size:10.5px;color:#64748b;background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;font-weight:normal">Primary</span></div></div>' +
+            '<div class="sap-field-row"><span class="sap-field-label">No.</span><div style="font-weight:800;color:#0369a1">'+(qt.quote_no||'-')+miniCopyBtn(qt.quote_no,'เลขที่ใบเสนอราคา')+' <span style="font-size:10.5px;color:#64748b;background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;font-weight:normal">Primary</span></div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label">Posting Date</span><div>'+qt.quote_date+'</div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label" style="color:#0284c7;font-weight:700">Valid Until</span><div style="color:#0369a1;font-weight:700">'+(qt.valid_until||'-')+'</div></div>' +
             '<div class="sap-field-row"><span class="sap-field-label">Payment Method</span><div><span class="badge" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1">'+escapeHTML(meta.payment_method||'โอนเงิน')+'</span></div></div>' +
-            '<div class="sap-field-row"><span class="sap-field-label">Customer PO</span><div>'+(meta.customer_po_no ? 'PO: <b style="color:var(--blue)">' + escapeHTML(meta.customer_po_no) + '</b>' : '-')+'</div></div>' +
+            '<div class="sap-field-row"><span class="sap-field-label">Customer PO</span><div>'+(meta.customer_po_no ? 'PO: <b style="color:var(--blue)">' + escapeHTML(meta.customer_po_no) + '</b>'+miniCopyBtn(meta.customer_po_no,'Customer PO') : '-')+'</div></div>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -27122,7 +27164,7 @@ async function viewQuote(qtId) {
             '</div>';
           }
           return '<tr><td class="sap-matrix-num-cell">'+(i+1)+'</td>' +
-            '<td><div style="font-weight:600;color:#0f172a">'+escapeHTML(it.product_name)+'</div>' + photoThumbHtml + '</td>' +
+            '<td><div style="font-weight:600;color:#0f172a">'+escapeHTML(it.product_name)+miniCopyBtn(it.product_name,'รายการสินค้า')+(it.sku?' <span style="font-size:10.5px;color:var(--accent);font-family:var(--mono)">['+escapeHTML(it.sku)+']</span>'+miniCopyBtn(it.sku,'Item Code'):'')+'</div>' + photoThumbHtml + '</td>' +
             '<td style="text-align:right;font-family:var(--mono);font-weight:600">'+fmt(it.qty)+'</td>' +
             '<td style="text-align:right;font-family:var(--mono)">'+fmtB(it.sell_price)+'</td>' +
             '<td style="text-align:right;font-family:var(--mono);color:var(--red)">'+discStr+'</td>' +
@@ -31184,14 +31226,15 @@ function renderPODocumentsTable(rows, lastReceiptByPO, from, to) {
           })()
         : '';
 
+      const poSupCode = resolveSupplierCode(po);
       return '<tr style="cursor:pointer" onclick="viewPO(&quot;' + po.id + '&quot;)">' +
         '<td style="text-align:center;font-weight:700;color:var(--text3);font-family:var(--mono);font-size:12px">' + (idx + 1) + '</td>' +
         '<td>' + po.po_date + (((from && po.po_date < from) || (to && po.po_date > to)) ? '<div style="font-size:10px;color:var(--blue)">ค้างจากช่วงอื่น</div>' : '') + '</td>' +
-        '<td class="font-mono" style="font-size:12px;color:var(--text3)">' + (po.po_no || '-') +
-          (supRef ? '<div style="font-size:10.5px;color:var(--blue);font-weight:600" title="Ref No ของ Supplier">🏷️ ' + escapeHTML(supRef) + '</div>' : '') +
+        '<td class="font-mono" style="font-size:12px;color:var(--text3)">' + escapeHTML(po.po_no || '-') + miniCopyBtn(po.po_no, 'เลขที่ PO') +
+          (supRef ? '<div style="font-size:10.5px;color:var(--blue);font-weight:600" title="Ref No ของ Supplier">🏷️ ' + escapeHTML(supRef) + miniCopyBtn(supRef, 'Ref ผู้ขาย') + '</div>' : '') +
           matchedHtml +
         '</td>' +
-        '<td style="font-weight:500">' + (po.supplier_name || '-') + '</td>' +
+        '<td style="font-weight:500">' + (poSupCode ? '<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-right:5px">' + escapeHTML(poSupCode) + '</span>' + miniCopyBtn(poSupCode, 'รหัส Supplier') + ' ' : '') + escapeHTML(po.supplier_name || '-') + '</td>' +
         '<td class="text-right font-mono text-amber">' + amtDisplay + '</td>' +
         '<td>' + poBadge(po.status) + '</td>' +
         '<td style="font-size:12px">' + renderPOListReceiptDate(po, lastReceiptByPO.get(po.id)) + '</td>' +
@@ -34515,7 +34558,7 @@ async function viewPO(poId) {
           <div>
             <div class="sap-field-row">
               <span class="sap-field-label">Supplier (ผู้ขาย):</span>
-              <span style="font-weight:700;color:#0f172a;font-size:13.5px">${escapeHTML(po.supplier_name||'-')}</span>
+              <span style="font-weight:700;color:#0f172a;font-size:13.5px">${(()=>{ const sCode = resolveSupplierCode(po); return sCode ? `<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px">🏷️ ${escapeHTML(sCode)}</span>${miniCopyBtn(sCode, 'รหัส Supplier')} ` : ''; })()}${escapeHTML(po.supplier_name||'-')}</span>
             </div>
             <div class="sap-field-row">
               <span class="sap-field-label">เบอร์ติดต่อ / ผู้ติดต่อ:</span>
@@ -34523,7 +34566,7 @@ async function viewPO(poId) {
             </div>
             <div class="sap-field-row">
               <span class="sap-field-label">Ref ผู้ขาย:</span>
-              <span style="color:var(--blue);font-weight:600">${escapeHTML(supRef||'-')}</span>
+              <span style="color:var(--blue);font-weight:600">${escapeHTML(supRef||'-')}${miniCopyBtn(supRef, 'Ref ผู้ขาย')}</span>
             </div>
           </div>
 
@@ -34531,7 +34574,7 @@ async function viewPO(poId) {
           <div>
             <div class="sap-field-row">
               <span class="sap-field-label">เลขที่เอกสาร (PO No):</span>
-              <span class="font-mono" style="font-weight:700">${escapeHTML(po.po_no||'-')}</span>
+              <span class="font-mono" style="font-weight:700">${escapeHTML(po.po_no||'-')}${miniCopyBtn(po.po_no, 'เลขที่ PO')}</span>
             </div>
             <div class="sap-field-row">
               <span class="sap-field-label">วันที่สั่ง (Doc Date):</span>
@@ -37335,12 +37378,12 @@ async function openAPDetail(apId) {
             <div>
               <div class="sap-field-row">
                 <span class="sap-field-label">Supplier (เจ้าหนี้):</span>
-                <span style="font-weight:700;color:#0f172a;font-size:13.5px">${escapeHTML(ap.supplier_name || '-')}</span>
+                <span style="font-weight:700;color:#0f172a;font-size:13.5px">${(()=>{ const sCode = resolveSupplierCode(ap) || resolveSupplierCode(linkedPO); return sCode ? `<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px">🏷️ ${escapeHTML(sCode)}</span>${miniCopyBtn(sCode, 'รหัส Supplier')} ` : ''; })()}${escapeHTML(ap.supplier_name || '-')}</span>
               </div>
               <div class="sap-field-row">
                 <span class="sap-field-label">อ้างอิง PO:</span>
                 <div>
-                  ${linkedPO ? `<a href="javascript:void(0)" onclick="document.querySelectorAll('#modal-ap-detail').forEach(m=>m.remove());viewPO('${linkedPO.id}')" style="color:var(--blue);font-weight:700;text-decoration:underline">🛒 ${escapeHTML(linkedPO.po_no || ap.note || '-')}</a>` : `<span>${escapeHTML(ap.note || '-')}</span>`}
+                  ${linkedPO ? `<a href="javascript:void(0)" onclick="document.querySelectorAll('#modal-ap-detail').forEach(m=>m.remove());viewPO('${linkedPO.id}')" style="color:var(--blue);font-weight:700;text-decoration:underline">🛒 ${escapeHTML(linkedPO.po_no || ap.note || '-')}</a>${miniCopyBtn(linkedPO.po_no, 'เลขที่ PO')}` : `<span>${escapeHTML(ap.note || '-')}</span>`}
                 </div>
               </div>
             </div>
@@ -37349,7 +37392,7 @@ async function openAPDetail(apId) {
             <div>
               <div class="sap-field-row">
                 <span class="sap-field-label">เลขที่เอกสาร (AP No):</span>
-                <span class="font-mono" style="font-weight:700">${escapeHTML(ap.ap_no || '-')}</span>
+                <span class="font-mono" style="font-weight:700">${escapeHTML(ap.ap_no || '-')}${miniCopyBtn(ap.ap_no, 'เลขที่ AP')}</span>
               </div>
               <div class="sap-field-row">
                 <span class="sap-field-label">วันที่เอกสาร (Date):</span>
@@ -37379,7 +37422,7 @@ async function openAPDetail(apId) {
               ${poItems.map((it, idx) => `
                 <tr>
                   <td style="text-align:center">${idx + 1}</td>
-                  <td style="font-weight:600">${escapeHTML(it.product_name || '-')}</td>
+                  <td style="font-weight:600">${escapeHTML(it.product_name || '-')}${miniCopyBtn(it.product_name, 'รายการสินค้า')}</td>
                   <td class="text-right font-mono">${fmt(it.qty_ordered)}</td>
                   <td class="text-right font-mono text-accent">${fmt(it.qty_received || 0)}</td>
                   <td class="text-right font-mono">${fmtB(it.unit_cost)}</td>
@@ -40156,12 +40199,12 @@ async function openARDetail(arId) {
             <div>
               <div class="sap-field-row">
                 <span class="sap-field-label">Customer (ลูกค้า):</span>
-                <span style="font-weight:700;color:#0f172a;font-size:13.5px">${escapeHTML(ar.customer_name||'-')}</span>
+                <span style="font-weight:700;color:#0f172a;font-size:13.5px">${(()=>{ const cCode = resolveCustomerCode(ar) || resolveCustomerCode(sourceOrder); return cCode ? `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')} ` : ''; })()}${escapeHTML(ar.customer_name||'-')}</span>
               </div>
               <div class="sap-field-row">
                 <span class="sap-field-label">Sales Order อ้างอิง:</span>
                 <div>
-                  ${sourceOrder ? `<a href="javascript:void(0)" onclick="document.querySelectorAll('.modal-overlay').forEach(m=>m.remove());viewOrder('${sourceOrder.id}')" style="color:var(--blue);font-weight:700;text-decoration:underline">🛒 ${escapeHTML(sourceOrder.order_no||'-')}</a>` : '<span style="color:var(--text3)">-</span>'}
+                  ${sourceOrder ? `<a href="javascript:void(0)" onclick="document.querySelectorAll('.modal-overlay').forEach(m=>m.remove());viewOrder('${sourceOrder.id}')" style="color:var(--blue);font-weight:700;text-decoration:underline">🛒 ${escapeHTML(sourceOrder.order_no||'-')}</a>${miniCopyBtn(sourceOrder.order_no, 'เลขที่ SO')}` : '<span style="color:var(--text3)">-</span>'}
                 </div>
               </div>
               <div class="sap-field-row">
@@ -40174,7 +40217,7 @@ async function openARDetail(arId) {
             <div>
               <div class="sap-field-row">
                 <span class="sap-field-label">เลขที่เอกสาร (AR No):</span>
-                <span class="font-mono" style="font-weight:700">${escapeHTML(ar.ar_no||'-')}</span>
+                <span class="font-mono" style="font-weight:700">${escapeHTML(ar.ar_no||'-')}${miniCopyBtn(ar.ar_no, 'เลขที่ AR')}</span>
               </div>
               <div class="sap-field-row">
                 <span class="sap-field-label">วันที่เอกสาร (Date):</span>
@@ -40211,7 +40254,7 @@ async function openARDetail(arId) {
                 const disc=it.discount_type==='percent' ? gross*Number(it.discount||0)/100 : Number(it.discount||0);
                 return `<tr>
                   <td style="text-align:center">${idx+1}</td>
-                  <td style="font-weight:600">${escapeHTML(it.product_name||'-')}</td>
+                  <td style="font-weight:600">${escapeHTML(it.product_name||'-')}${miniCopyBtn(it.product_name,'รายการสินค้า')}${it.sku?` <span style="font-size:10.5px;color:var(--accent);font-family:var(--mono)">[${escapeHTML(it.sku)}]</span>${miniCopyBtn(it.sku,'Item Code')}`:''}</td>
                   <td class="text-right font-mono">${fmt(qty)}</td>
                   <td class="text-right font-mono">${fmtB(price)}</td>
                   <td class="text-right font-mono text-amber" style="font-weight:700">${fmtB(Math.max(0,gross-disc))}</td>
