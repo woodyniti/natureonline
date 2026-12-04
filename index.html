@@ -12287,6 +12287,16 @@ function renderEditItems() {
                    ((allProducts || []).find(p => p.name && it.product_name && p.name.trim().toLowerCase() === it.product_name.trim().toLowerCase())) ||
                    ((allProducts || []).find(p => p.name && cleanItName && p.name.trim().toLowerCase() === cleanItName)) ||
                    ((allProducts || []).find(p => p.sku && cleanItName && p.sku.trim().toLowerCase() === cleanItName));
+    const edSku = _pItem?.sku || it.sku || '';
+    const edPart = _pItem?.part_no || it.part_no || '';
+    const edDesc = _pItem?.name || it.product_name || '';
+    const copyBar = document.createElement('div');
+    copyBar.style.cssText = 'margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10.5px;color:#475569';
+    copyBar.innerHTML =
+      (edSku ? `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:1px 5px;border-radius:4px;font-family:var(--mono)">SKU: ${escapeHTML(edSku)}</span>${miniCopyBtn(edSku, 'Item Code / SKU')}` : '') +
+      (edPart ? `<span style="background:#f8fafc;color:#475569;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;font-family:var(--mono)">#${escapeHTML(edPart)}</span>${miniCopyBtn(edPart, 'Part No')}` : '') +
+      (edDesc ? `<span>📋 Desc</span>${miniCopyBtn(edDesc, 'Item Description')}` : '');
+    if (copyBar.innerHTML) tdProd.appendChild(copyBar);
     if (_pItem && _pItem.id) {
       const edShipStatus = document.getElementById('ed-status')?.value || window._editingOrderForGP?.shipping_status;
       const isOrderPending = !edShipStatus || edShipStatus === 'pending';
@@ -31226,7 +31236,11 @@ async function loadPOs() {
   const poAsOf = pendingPOCardToday();
   let lastReceiptByPO = new Map();
   try {
-    lastReceiptByPO = await fetchPOLastReceiptDates(rows.filter(po => ['partial','received'].includes(po.status)).map(po => po.id));
+    const [receipts] = await Promise.all([
+      fetchPOLastReceiptDates(rows.filter(po => ['partial','received'].includes(po.status)).map(po => po.id)),
+      ensureSuppliersLoaded()
+    ]);
+    lastReceiptByPO = receipts;
   } catch (error) {
     console.error('โหลดวันที่รับสินค้า PO ไม่สำเร็จ:',error);
     toast('โหลดวันที่รับสินค้าจริงของ PO ไม่สำเร็จ: '+(error.message||'เกิดข้อผิดพลาด'),'error');
@@ -34524,6 +34538,7 @@ async function viewPO(poId) {
   const [{data:po},{data:itemsRaw}]=await Promise.all([
     sb.from('purchase_orders').select('*').eq('id',poId).single(),
     sb.from('purchase_order_items').select('*').eq('po_id',poId),
+    ensureSuppliersLoaded(),
   ]);
   if(!po) return;
   const items = sortPOItems(itemsRaw || [], getPOMeta(po));
@@ -34940,6 +34955,7 @@ async function editPO(poId) {
   const [{data:po},{data:itemsRaw}]=await Promise.all([
     sb.from('purchase_orders').select('*').eq('id',poId).single(),
     sb.from('purchase_order_items').select('*').eq('po_id',poId),
+    ensureSuppliersLoaded(),
   ]);
   if(!po) {
     toast('ไม่พบข้อมูล Purchase Order', 'error');
