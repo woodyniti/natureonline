@@ -28378,7 +28378,9 @@ async function loadGRPO() {
           ? '<span style="color:var(--text3);font-size:12px">✏️ แบบร่าง (ยังไม่ส่งซื้อ)</span>'
           : (po.status!=='received'&&po.status!=='cancelled'
             ? '<button class="btn btn-primary btn-sm" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
-            : '<span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span>')) +
+            : (po.status==='received'&&pending>0
+              ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span><button class="btn btn-warning btn-sm" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)" title="เปิดใบสั่งซื้อนี้เพื่อรับสินค้าที่ค้างอีก '+fmt(pending)+' ชิ้น">🔄 เปิดรับเพิ่ม ('+fmt(pending)+')</button></div>'
+              : '<span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span>'))) +
         '</td></tr>';
     }).join('') +
     '</tbody></table></div>' +
@@ -28407,7 +28409,9 @@ async function loadGRPO() {
           ? '<div style="text-align:center;color:var(--text3);font-size:12px;padding:6px;background:var(--bg3);border-radius:6px">✏️ แบบร่าง (ยังไม่ส่งซื้อ)</div>'
           : (po.status!=='received'&&po.status!=='cancelled'
             ? '<button class="btn btn-primary" style="width:100%" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
-            : '<div style="text-align:center;color:var(--accent);font-size:13px">✓ ปิดรับแล้ว</div>')) +
+            : (po.status==='received'&&pending>0
+              ? '<button class="btn btn-warning" style="width:100%;font-weight:700" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)">🔄 เปิดรับสินค้าที่เหลือ ('+fmt(pending)+' ชิ้น)</button>'
+              : '<div style="text-align:center;color:var(--accent);font-size:13px">✓ ปิดรับแล้ว</div>'))) +
       '</div>';
     }).join('') +
     '</div>';
@@ -34427,6 +34431,10 @@ async function viewPO(poId) {
   if (po.status !== 'received' && po.status !== 'cancelled' && po.status !== 'draft') {
     btns += '<button class="btn btn-primary btn-sap-update btn-sm" onclick="openGoodsReceipt(&quot;'+poId+'&quot;)" style="font-weight:700">📦 รับสินค้า (GRPO)</button>';
   }
+  const pendingQty = (items || []).reduce((s, it) => s + Math.max(0, Number(it.qty_ordered || 0) - Number(it.qty_received || 0)), 0);
+  if (po.status === 'received' && pendingQty > 0) {
+    btns += '<button class="btn btn-warning btn-sm" onclick="reopenAndReceivePO(&quot;'+poId+'&quot;,'+pendingQty+',&quot;po-detail&quot;)" style="font-weight:700">🔄 เปิดรับสินค้าที่เหลือ ('+fmt(pendingQty)+' ชิ้น)</button>';
+  }
   if (po.status === 'partial') {
     btns += '<button class="btn btn-success btn-sm" onclick="if(confirm(\'ยืนยันปิดใบสั่งซื้อที่ค้างรับ (ไม่ต้องรับสินค้าเข้าเพิ่ม)?\')) updatePOStatus(&quot;'+poId+'&quot;,&quot;received&quot;)">✔ ปิดค้างรับ</button>';
   }
@@ -34892,6 +34900,25 @@ async function updatePOStatus(poId, status) {
   toast('อัพเดทสถานะ ✓','success');
   closeModal('modal-po-detail');
   loadPOs();
+}
+
+async function reopenAndReceivePO(poId, pendingQty, source = 'grpo') {
+  const msg = pendingQty > 0
+    ? `ต้องการเปิดใบสั่งซื้อนี้กลับมาเป็นสถานะ "รับบางส่วน (Partial)" เพื่อรับสินค้าที่ค้างอีก ${fmt(pendingQty)} ชิ้นใช่หรือไม่?`
+    : 'ต้องการเปิดใบสั่งซื้อนี้เพื่อรับสินค้าเพิ่มเติมใช่หรือไม่?';
+  if (!confirm(msg)) return;
+  try {
+    const { error } = await sb.from('purchase_orders').update({ status: 'partial' }).eq('id', poId).eq('shop_id', currentShop.id);
+    if (error) throw error;
+    toast('เปิดใบสั่งซื้อเพื่อรับสินค้าที่เหลือแล้ว ✓', 'success');
+    if (source === 'po-detail' && typeof openGoodsReceipt === 'function') {
+      await openGoodsReceipt(poId);
+    } else if (typeof openGR === 'function') {
+      await openGR(poId);
+    }
+  } catch (err) {
+    toast('ไม่สามารถเปิดรับสินค้าเพิ่มได้: ' + (err?.message || String(err)), 'error');
+  }
 }
 
 async function openGoodsReceipt(poId) {
