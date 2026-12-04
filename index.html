@@ -52478,7 +52478,19 @@ async function viewProductInventoryPosting(productId) {
     if (titleEl) titleEl.textContent = prod.name || 'รายการสินค้า';
     if (skuBadgeEl) skuBadgeEl.textContent = prod.sku || prod.supplier_sku || 'SKU';
     const dimTxt = (prod.inner_diameter && prod.outer_diameter) ? ` · ขนาด: ${prod.inner_diameter}×${prod.outer_diameter}${prod.width ? '×'+prod.width : ''} ${prod.unit_dim||'mm'}` : '';
-    if (subtitleEl) subtitleEl.textContent = `หมวดหมู่: ${prod.category || 'ทั่วไป'}${dimTxt} · ชั้นวาง: ${prod.location_shelf || 'ไม่ระบุ'}`;
+    const sellPriceVal = Number(prod.sell_price || 0);
+    const buyPriceVal = Number((typeof getProductPurchasePriceTHB === 'function' ? getProductPurchasePriceTHB(prod) : 0) || prod.purchase_price || 0);
+    const costPriceVal = Number(prod.current_cost || 0);
+    if (subtitleEl) {
+      subtitleEl.innerHTML = `
+        <div>${escapeHTML(`หมวดหมู่: ${prod.category || 'ทั่วไป'}${dimTxt} · ชั้นวาง: ${prod.location_shelf || 'ไม่ระบุ'}`)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center">
+          <span style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:700">💰 ราคาขาย: ${fmtB(sellPriceVal)}</span>
+          <span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:700">🛒 ราคาซื้อ: ${fmtB(buyPriceVal)}</span>
+          <span style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer" onclick="openCostCorrectionModal(_currentPostingProductId)" title="คลิกเพื่อปรับแก้ต้นทุน">📦 ราคาทุน: ${fmtB(costPriceVal)} ✏️</span>
+        </div>
+      `;
+    }
 
     // Fetch every page; never turn a failed query into a misleading zero balance.
     const movesPromise = fetchInventoryPostingPages(() => sb.from('stock_movements').select('*').eq('product_id', productId).order('id'));
