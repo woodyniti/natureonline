@@ -28114,7 +28114,7 @@ async function suppliers() {
         <div class="modal-title" id="sup-modal-title">🏢 เพิ่ม Supplier</div>
         <input type="hidden" id="sup-edit-id">
         <div class="grid-2">
-          <div class="form-group"><label>รหัส Supplier</label><input type="text" id="sup-code" placeholder="SUP-001"></div>
+          <div class="form-group"><label style="display:flex;justify-content:space-between;align-items:center"><span>รหัส Supplier</span><button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('sup-code').value=generateNextShortCode(getSupplierCodePrefix(document.getElementById('sup-currency')?.value),(allSuppliers||[]).map(x=>x.code))">⚡ สร้างรหัส</button></label><input type="text" id="sup-code" placeholder="เช่น V0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700"></div>
           <div class="form-group"><label>ชื่อบริษัท / ผู้ขาย <span style="color:var(--red)">*</span></label><input type="text" id="sup-name" placeholder="ชื่อบริษัท"></div>
           <div class="form-group"><label>ชื่อผู้ติดต่อ</label><input type="text" id="sup-contact" placeholder="ชื่อ-นามสกุล"></div>
           <div class="form-group"><label>เบอร์โทร</label><input type="text" id="sup-phone" placeholder="0x-xxxx-xxxx"></div>
@@ -28238,15 +28238,20 @@ async function saveSupplier() {
   const name = document.getElementById('sup-name').value.trim();
   if (!name) { toast('กรุณาใส่ชื่อ Supplier','error'); return; }
   const editId = document.getElementById('sup-edit-id').value;
+  const currency = document.getElementById('sup-currency')?.value || 'THB';
+  let supCode = document.getElementById('sup-code').value.trim().toUpperCase();
+  if (!supCode && !editId) {
+    supCode = generateNextShortCode(getSupplierCodePrefix(currency), (allSuppliers || []).map(x => x.code));
+  }
   const payload = {
     shop_id:      currentShop.id,
-    code:         document.getElementById('sup-code').value.trim(),
+    code:         supCode,
     name,
     contact_name: document.getElementById('sup-contact').value.trim(),
     phone:        document.getElementById('sup-phone').value.trim(),
     email:        document.getElementById('sup-email').value.trim(),
     tax_id:       document.getElementById('sup-taxid').value.trim(),
-    currency:     document.getElementById('sup-currency')?.value || 'THB',
+    currency,
     address:      document.getElementById('sup-address').value.trim(),
     note:         document.getElementById('sup-note').value.trim(),
     active: true,
@@ -46381,6 +46386,50 @@ function exportCustomerPurchasesCSV() {
 }
 
 
+function getCustomerCodePrefix(tierKey) {
+  const key = String(tierKey || '').toLowerCase();
+  if (key === 'technician' || key === 'mechanic') return 'M';
+  if (key === 'factory' || key === 'factory_b2b') return 'F';
+  if (key === 'wholesale' || key === 'dealer') return 'D';
+  if (key === 'vip') return 'K';
+  return 'C';
+}
+
+function getSupplierCodePrefix(currency) {
+  return String(currency || 'THB').toUpperCase() === 'USD' ? 'I' : 'V';
+}
+
+function generateNextShortCode(prefix, existingCodes) {
+  const p = String(prefix || 'C').toUpperCase().slice(0, 1);
+  const codes = (existingCodes || []).map(c => String(c || '').trim().toUpperCase()).filter(Boolean);
+  const numRe = new RegExp(`^${p}(\\d{4})$`);
+  let maxNum = 0;
+  for (const c of codes) {
+    const m = c.match(numRe);
+    if (m) {
+      const n = Number(m[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  if (maxNum < 9999) {
+    return p + String(maxNum + 1).padStart(4, '0');
+  }
+  // Overflow > 9,999: roll to <prefix><A-Z><001-999> (keeps 5-char fixed width)
+  const extRe = new RegExp(`^${p}([A-Z])(\\d{3})$`);
+  let maxSlot = -1;
+  for (const c of codes) {
+    const m = c.match(extRe);
+    if (m) {
+      const slot = (m[1].charCodeAt(0) - 65) * 999 + (Number(m[2]) - 1);
+      if (slot > maxSlot) maxSlot = slot;
+    }
+  }
+  const nextSlot = maxSlot + 1;
+  const letterIdx = Math.min(25, Math.floor(nextSlot / 999));
+  const subNum = (nextSlot % 999) + 1;
+  return p + String.fromCharCode(65 + letterIdx) + String(subNum).padStart(3, '0');
+}
+
 function openNewCustomerModal() {
   _editingCustomerId = null;
   renderCustomerModal('👥 เพิ่มลูกค้าใหม่', {});
@@ -46401,8 +46450,11 @@ function renderCustomerModal(title, c) {
         <input type="text" id="mc-name" value="${escapeHTML(c.name || '')}" placeholder="เช่น บริษัท สยามซีล เอ็นจิเนียริ่ง จำกัด">
       </div>
       <div class="form-group">
-        <label>รหัสสมาชิกคลับช่าง (Member Code)</label>
-        <input type="text" id="mc-code" value="${escapeHTML(c.code || '')}" placeholder="เช่น MC-0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700">
+        <label style="display:flex;justify-content:space-between;align-items:center">
+          <span>รหัสลูกค้า (Customer Code)</span>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('mc-code').value=generateNextShortCode(getCustomerCodePrefix(document.getElementById('mc-tier')?.value),(_allCustomers||[]).map(x=>x.code))">⚡ สร้างรหัส</button>
+        </label>
+        <input type="text" id="mc-code" value="${escapeHTML(c.code || '')}" maxlength="10" placeholder="เช่น C0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700">
       </div>
       <div class="form-group">
         <label>ประเภทลูกค้า</label>
@@ -46494,9 +46546,12 @@ async function saveCustomerData() {
   };
 
   if (codeInput) {
-    payload.code = codeInput;
+    payload.code = codeInput.toUpperCase();
   } else if (!_editingCustomerId) {
-    payload.code = `MC-${String((_allCustomers?.length || 0) + 1).padStart(4, '0')}`;
+    payload.code = generateNextShortCode(
+      getCustomerCodePrefix(payload.customer_tier),
+      (_allCustomers || []).map(x => x.code)
+    );
     payload.welcome_bonus_awarded = true;
     payload.points_balance = 50;
     payload.mechanic_tier = 'bronze';
