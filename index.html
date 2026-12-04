@@ -2415,7 +2415,7 @@ async function ensureCustomersLoaded() {
   if (_customersLoadPromise) return _customersLoadPromise;
   _customersLoadPromise = (async () => {
     try {
-      const { data } = await sb.from('customers').select('id,code,name,company_name,phone,tax_id,contact_person').eq('shop_id', currentShop.id).order('name');
+      const { data } = await sb.from('customers').select('*').eq('shop_id', currentShop.id).order('name');
       if (Array.isArray(data) && data.length > 0 && typeof _allCustomers !== 'undefined') {
         _allCustomers = data;
       }
@@ -2436,7 +2436,7 @@ async function ensureSuppliersLoaded() {
   if (_suppliersLoadPromise) return _suppliersLoadPromise;
   _suppliersLoadPromise = (async () => {
     try {
-      const { data } = await sb.from('suppliers').select('id,code,name,phone,contact_person').eq('shop_id', currentShop.id).order('name');
+      const { data } = await sb.from('suppliers').select('*').eq('shop_id', currentShop.id).order('name');
       if (Array.isArray(data) && data.length > 0 && typeof allSuppliers !== 'undefined') {
         allSuppliers = data;
       }
