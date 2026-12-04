@@ -8361,7 +8361,7 @@ async function orders() {
                   <span class="sap-field-label">Customer</span>
                   <div style="display:flex;gap:4px;align-items:center;position:relative;width:100%">
                     <button type="button" class="sap-link-btn" title="เลือกลูกค้า" onclick="document.getElementById('o-cust')?.focus()">➔</button>
-                    <input type="text" id="o-cust" placeholder="🔍 พิมพ์/คลิกเพื่อค้นหาลูกค้าเดิม..." autocomplete="off" oninput="searchOrderCustomer(this.value)" onfocus="searchOrderCustomer(this.value)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                    <input type="text" id="o-cust" placeholder="🔍 พิมพ์รหัส (C0001) / ชื่อ / เบอร์ลูกค้า..." autocomplete="off" oninput="searchOrderCustomer(this.value)" onfocus="searchOrderCustomer(this.value)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
                     <div id="o-cust-dd" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:999;max-height:220px;overflow-y:auto"></div>
                   </div>
                 </div>
@@ -9795,6 +9795,7 @@ async function loadOrderCustomerList() {
     byKey[k] = {
       source: 'crm',
       id: c.id,
+      code: c.code || '',
       customer_name: c.name,
       customer_phone: c.phone || '',
       customer_email: c.email || '',
@@ -9854,6 +9855,7 @@ function _renderCustDropdown(ddId, fillFn, q) {
   const matches = (!term
     ? _orderCustomerList.slice(0, 10)
     : _orderCustomerList.filter(c =>
+        (c.code||'').toLowerCase().includes(term) ||
         (c.customer_name||'').toLowerCase().includes(term) ||
         (c.customer_phone||'').includes(term) ||
         (c.customer_username||'').toLowerCase().includes(term) ||
@@ -9883,7 +9885,7 @@ function _renderCustDropdown(ddId, fillFn, q) {
 
   dd.innerHTML = header + matches.map((c,i) => {
     const badge = c.source === 'crm'
-      ? `<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:6px">🏢 CRM ${c.customer_tier ? c.customer_tier.toUpperCase() : 'B2B'}</span>`
+      ? `<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:6px">${c.code ? escapeHTML(c.code) + ' · ' : ''}CRM ${c.customer_tier ? c.customer_tier.toUpperCase() : 'B2B'}</span>`
       : `<span style="font-size:10px;background:#f0fdf4;color:#166534;padding:2px 6px;border-radius:4px;font-weight:600;margin-left:6px">🛒 ออเดอร์เดิม (${c.order_count || 1} ครั้ง)</span>`;
     const clubData = (typeof findCustomerClubData === 'function') ? findCustomerClubData(c) : null;
     const clubTier = clubData?.mechanicTier;
@@ -25208,7 +25210,7 @@ async function quotations() {
                   <span class="sap-field-label">Customer</span>
                   <div style="display:flex;gap:4px;align-items:center;position:relative;width:100%">
                     <button type="button" class="sap-link-btn" title="เลือกลูกค้า" onclick="document.getElementById('qt-cust')?.focus()">➔</button>
-                    <input type="text" id="qt-cust" placeholder="🔍 พิมพ์/คลิกเพื่อค้นหาลูกค้าเดิม..." autocomplete="off" oninput="searchQuoteCustomer(this.value)" onfocus="searchQuoteCustomer(this.value)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                    <input type="text" id="qt-cust" placeholder="🔍 พิมพ์รหัส (C0001) / ชื่อ / เบอร์ลูกค้า..." autocomplete="off" oninput="searchQuoteCustomer(this.value)" onfocus="searchQuoteCustomer(this.value)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
                     <div id="qt-cust-dd" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:999;max-height:220px;overflow-y:auto"></div>
                   </div>
                 </div>
@@ -28099,7 +28101,7 @@ let allSuppliers = [];
 
 async function suppliers() {
   document.getElementById('topbar-actions').innerHTML =
-    '<button class="btn btn-primary btn-sm" onclick="openModal(&quot;modal-supplier&quot;)">+ เพิ่ม Supplier</button>';
+    '<button class="btn btn-primary btn-sm" onclick="openNewSupplierModal()">+ เพิ่ม Supplier</button>';
 
   setContent(`
     <div class="filter-bar" style="flex-wrap:wrap;gap:8px">
@@ -28114,7 +28116,15 @@ async function suppliers() {
         <div class="modal-title" id="sup-modal-title">🏢 เพิ่ม Supplier</div>
         <input type="hidden" id="sup-edit-id">
         <div class="grid-2">
-          <div class="form-group"><label style="display:flex;justify-content:space-between;align-items:center"><span>รหัส Supplier</span><button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('sup-code').value=generateNextShortCode(getSupplierCodePrefix(document.getElementById('sup-currency')?.value),(allSuppliers||[]).map(x=>x.code))">⚡ สร้างรหัส</button></label><input type="text" id="sup-code" placeholder="เช่น V0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700"></div>
+          <div class="form-group">
+            <label>ประเภท Supplier <span style="color:var(--accent)">*</span></label>
+            <select id="sup-type" onchange="onSupplierTypeChangeForCode()" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:7px;font-size:13px;font-weight:600">
+              <option value="V" selected>V — Supplier ในประเทศ (THB)</option>
+              <option value="I">I — นำเข้า / ต่างประเทศ (Import)</option>
+              <option value="S">S — ค่าบริการ / ขนส่ง / ชิปปิ้ง</option>
+            </select>
+          </div>
+          <div class="form-group"><label style="display:flex;justify-content:space-between;align-items:center"><span>รหัส Supplier (Auto)</span><button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('sup-code').value=generateNextShortCode(document.getElementById('sup-type')?.value||'V',(allSuppliers||[]).map(x=>x.code))">⚡ สร้างรหัส</button></label><input type="text" id="sup-code" placeholder="เช่น V0001 (ตั้งอัตโนมัติ)" style="font-family:var(--mono);font-weight:700"></div>
           <div class="form-group"><label>ชื่อบริษัท / ผู้ขาย <span style="color:var(--red)">*</span></label><input type="text" id="sup-name" placeholder="ชื่อบริษัท"></div>
           <div class="form-group"><label>ชื่อผู้ติดต่อ</label><input type="text" id="sup-contact" placeholder="ชื่อ-นามสกุล"></div>
           <div class="form-group"><label>เบอร์โทร</label><input type="text" id="sup-phone" placeholder="0x-xxxx-xxxx"></div>
@@ -28206,9 +28216,27 @@ function renderSupplierList(rows) {
     '</div>';
 }
 
+function openNewSupplierModal() {
+  clearSupplierForm();
+  onSupplierTypeChangeForCode();
+  openModal('modal-supplier');
+}
+
+function onSupplierTypeChangeForCode() {
+  const editId = document.getElementById('sup-edit-id')?.value;
+  if (editId) return;
+  const typePrefix = document.getElementById('sup-type')?.value || 'V';
+  const codeEl = document.getElementById('sup-code');
+  if (codeEl) codeEl.value = generateNextShortCode(typePrefix, (allSuppliers || []).map(x => x.code));
+  const curEl = document.getElementById('sup-currency');
+  if (curEl) curEl.value = typePrefix === 'I' ? 'USD' : 'THB';
+}
+
 function clearSupplierForm() {
   ['sup-edit-id','sup-code','sup-name','sup-contact','sup-phone','sup-email','sup-taxid','sup-address','sup-note']
     .forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  const typeEl = document.getElementById('sup-type');
+  if (typeEl) typeEl.value = 'V';
   const curEl = document.getElementById('sup-currency');
   if (curEl) curEl.value = 'THB';
   const t=document.getElementById('sup-modal-title');
@@ -28220,6 +28248,11 @@ function editSupplier(id) {
   if (!s) return;
   document.getElementById('sup-edit-id').value  = s.id;
   document.getElementById('sup-code').value      = s.code||'';
+  const typeEl = document.getElementById('sup-type');
+  if (typeEl) {
+    const c = String(s.code || '').trim().toUpperCase();
+    typeEl.value = c.startsWith('I') ? 'I' : c.startsWith('S') ? 'S' : (s.currency === 'USD' ? 'I' : 'V');
+  }
   document.getElementById('sup-name').value      = s.name||'';
   document.getElementById('sup-contact').value   = s.contact_name||'';
   document.getElementById('sup-phone').value     = s.phone||'';
@@ -28240,8 +28273,9 @@ async function saveSupplier() {
   const editId = document.getElementById('sup-edit-id').value;
   const currency = document.getElementById('sup-currency')?.value || 'THB';
   let supCode = document.getElementById('sup-code').value.trim().toUpperCase();
+  const supType = document.getElementById('sup-type')?.value || getSupplierCodePrefix(currency);
   if (!supCode && !editId) {
-    supCode = generateNextShortCode(getSupplierCodePrefix(currency), (allSuppliers || []).map(x => x.code));
+    supCode = generateNextShortCode(supType, (allSuppliers || []).map(x => x.code));
   }
   const payload = {
     shop_id:      currentShop.id,
@@ -40908,7 +40942,7 @@ async function openBatchSOtoPOModal() {
                   <button type="button" class="sap-link-btn" title="เลือกผู้ขาย" onclick="document.getElementById('bpo-supplier-sel')?.focus()">➔</button>
                   <select id="bpo-supplier-sel" onchange="onBatchPOSupplierChange()" style="width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:5px 8px;font-size:13px;color:#0f172a;font-weight:600">
                     <option value="">-- กรุณาเลือก Supplier เพื่อออกใบสั่งซื้อ --</option>
-                    ${allSuppliers.map(s=>`<option value="${s.id}" data-phone="${s.phone||''}" data-contact="${s.contact_name||''}">${s.name} ${s.phone?('('+s.phone+')'):''}</option>`).join('')}
+                    ${allSuppliers.map(s=>`<option value="${s.id}" data-phone="${s.phone||''}" data-contact="${s.contact_name||''}">${s.code ? `[${escapeHTML(s.code)}] ` : ''}${escapeHTML(s.name)} ${s.phone?('('+escapeHTML(s.phone)+')'):''}</option>`).join('')}
                   </select>
                 </div>
               </div>
@@ -46432,7 +46466,15 @@ function generateNextShortCode(prefix, existingCodes) {
 
 function openNewCustomerModal() {
   _editingCustomerId = null;
-  renderCustomerModal('👥 เพิ่มลูกค้าใหม่', {});
+  const initialCode = generateNextShortCode(getCustomerCodePrefix('retail'), (_allCustomers || []).map(x => x.code));
+  renderCustomerModal('👥 เพิ่มลูกค้าใหม่', { code: initialCode, customer_tier: 'retail' });
+}
+
+function onCustomerTierChangeForCode() {
+  if (_editingCustomerId) return;
+  const tier = document.getElementById('mc-tier')?.value || 'retail';
+  const codeEl = document.getElementById('mc-code');
+  if (codeEl) codeEl.value = generateNextShortCode(getCustomerCodePrefix(tier), (_allCustomers || []).map(x => x.code));
 }
 
 function openEditCustomerModal(id) {
@@ -46465,7 +46507,7 @@ function renderCustomerModal(title, c) {
       </div>
       <div class="form-group">
         <label>กลุ่มราคาลูกค้า (Customer Tier) <span style="color:var(--accent)">*</span></label>
-        <select id="mc-tier">
+        <select id="mc-tier" onchange="onCustomerTierChangeForCode()">
           ${CUSTOMER_TIERS.map(t => `<option value="${t.key}" ${c.customer_tier === t.key ? 'selected' : ''}>${t.label}</option>`).join('')}
         </select>
       </div>

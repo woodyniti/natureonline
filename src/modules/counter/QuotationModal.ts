@@ -48,8 +48,8 @@ export class QuotationModal {
       const grandTotal = Math.round((subtotal + vat) * 100) / 100;
 
       const customerOptions = customers.map(c => `
-        <option value="${c.id}" data-name="${escapeHTML(c.name)}" data-tax="${escapeHTML(c.tax_id || '')}" data-phone="${escapeHTML(c.phone || '')}" data-address="${escapeHTML(c.billing_address || '')}" data-tier="${escapeHTML(c.customer_tier || 'FACTORY_B2B')}">
-          ${escapeHTML(c.name)} (${c.customer_tier || 'B2B'})
+        <option value="${c.id}" data-code="${escapeHTML(c.code || '')}" data-name="${escapeHTML(c.name)}" data-tax="${escapeHTML(c.tax_id || '')}" data-phone="${escapeHTML(c.phone || '')}" data-address="${escapeHTML(c.billing_address || '')}" data-tier="${escapeHTML(c.customer_tier || 'FACTORY_B2B')}">
+          ${c.code ? `[${escapeHTML(c.code)}] ` : ''}${escapeHTML(c.name)} (${c.customer_tier || 'B2B'})
         </option>
       `).join('');
 
@@ -88,9 +88,10 @@ export class QuotationModal {
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
               <div style="font-weight: 700; font-size: 13px; color: #1e293b; margin-bottom: 8px;">🏢 ข้อมูลลูกค้า / บริษัทผู้สั่งซื้อ</div>
               
-              <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                <div style="flex: 1;">
-                  <label style="font-size: 11px; color: #475569; display: block; margin-bottom: 2px;">เลือกลูกค้าในระบบ (Customer DB)</label>
+              <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 220px;">
+                  <label style="font-size: 11px; color: #475569; display: block; margin-bottom: 2px;">ค้นหา &amp; เลือกลูกค้าในระบบ (รหัส / ชื่อ / Tax ID)</label>
+                  <input type="text" id="quote-cust-search" placeholder="🔍 พิมพ์รหัส (เช่น C0001) หรือชื่อ..." class="form-input" style="font-size: 12px; padding: 5px 10px; margin-bottom: 4px;" />
                   <select id="quote-cust-select" class="form-select" style="font-size: 12px; padding: 6px 10px;">
                     <option value="">-- ระบุลูกค้าใหม่ หรือเลือกจากฐานข้อมูล --</option>
                     ${customerOptions}
@@ -217,8 +218,33 @@ export class QuotationModal {
         renderModalBody();
       });
 
-      // Customer select auto-fills fields
+      // Customer search filters options by code, name, or tax_id
+      const custSearch = modalEl!.querySelector<HTMLInputElement>('#quote-cust-search');
       const custSelect = modalEl!.querySelector<HTMLSelectElement>('#quote-cust-select');
+      custSearch?.addEventListener('input', () => {
+        if (!custSelect) return;
+        const term = custSearch.value.trim().toLowerCase();
+        const filtered = term
+          ? customers.filter(c =>
+              (c.code || '').toLowerCase().includes(term) ||
+              (c.name || '').toLowerCase().includes(term) ||
+              (c.tax_id || '').toLowerCase().includes(term)
+            )
+          : customers;
+        custSelect.innerHTML = `<option value="">-- ระบุลูกค้าใหม่ หรือเลือกจากฐานข้อมูล (${filtered.length}) --</option>` +
+          filtered.map(c => `
+            <option value="${c.id}" data-code="${escapeHTML(c.code || '')}" data-name="${escapeHTML(c.name)}" data-tax="${escapeHTML(c.tax_id || '')}" data-phone="${escapeHTML(c.phone || '')}" data-address="${escapeHTML(c.billing_address || '')}" data-tier="${escapeHTML(c.customer_tier || 'FACTORY_B2B')}">
+              ${c.code ? `[${escapeHTML(c.code)}] ` : ''}${escapeHTML(c.name)} (${c.customer_tier || 'B2B'})
+            </option>
+          `).join('');
+        const exact = filtered.find(c => (c.code || '').toLowerCase() === term);
+        if (exact) {
+          custSelect.value = exact.id;
+          custSelect.dispatchEvent(new Event('change'));
+        }
+      });
+
+      // Customer select auto-fills fields
       custSelect?.addEventListener('change', () => {
         const opt = custSelect.selectedOptions[0];
         if (opt && opt.value) {
