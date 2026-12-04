@@ -44918,8 +44918,26 @@ async function autoSyncCustomerFromOrder(orderPayload, orderId) {
 
     let existing = null;
 
+    // 0. Check normalized duplicates in _allCustomers (Tax ID / Name / Phone / Address)
+    await ensureCustomersLoaded();
+    if (typeof findDuplicateCustomers === 'function' && Array.isArray(_allCustomers) && _allCustomers.length) {
+      const dups = findDuplicateCustomers({
+        name: targetName,
+        tax_id: taxId,
+        phone: orderPayload.customer_phone || '',
+        billing_address: orderPayload.billing_address || orderPayload.customer_address || '',
+        shipping_address: orderPayload.customer_address || orderPayload.billing_address || ''
+      }, null, _allCustomers);
+      const strongDup = dups.find(d =>
+        d.reasons.includes('เลขประจำตัวผู้เสียภาษี (Tax ID 13 หลัก) ซ้ำ') ||
+        d.reasons.includes('ชื่อลูกค้าซ้ำ') ||
+        d.reasons.includes('เบอร์โทรศัพท์ซ้ำ')
+      );
+      if (strongDup) existing = strongDup.customer;
+    }
+
     // 1. If tax_id exists, match by tax_id first
-    if (taxId && taxId.length >= 10) {
+    if (!existing && taxId && taxId.length >= 10) {
       const { data: byTax } = await sb.from('customers')
         .select('id, name, phone, tax_id, email, billing_address, shipping_address')
         .eq('shop_id', currentShop.id)
@@ -44966,11 +44984,9 @@ async function autoSyncCustomerFromOrder(orderPayload, orderId) {
     if (!existing) {
       const isCompany = compName || /บริษัท|บจก|หจก|ห้างหุ้นส่วน|โรงงาน|จำกัด|co\.,\s*ltd|corp|inc|ร้าน|อู่|การช่าง/i.test(targetName) || (taxId.length === 13);
       
-      let nextCode = 'MC-0001';
-      try {
-        const { count } = await sb.from('customers').select('id', { count: 'exact', head: true }).eq('shop_id', currentShop.id);
-        nextCode = `MC-${String((count || 0) + 1).padStart(4, '0')}`;
-      } catch(e) {}
+      let nextCode = typeof generateNextShortCode === 'function'
+        ? generateNextShortCode(getCustomerCodePrefix(orderPayload.customer_tier || 'retail'), (_allCustomers || []).map(x => x.code))
+        : 'C0001';
 
       const orderPts = calculateOrderPoints(orderPayload.total_amount);
       const welcomeBonus = 50;
@@ -45272,6 +45288,7 @@ async function customers() {
             <div class="card-subtitle">จัดการข้อมูลลูกค้า เลขผู้เสียภาษี สาขา เครดิตเทอม วงเงิน และประวัติการสั่งซื้อ</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" onclick="openDuplicateCustomersModal()" style="background:#fef3c7;color:#92400e;border-color:#fde68a;font-weight:700" title="ตรวจสอบลูกค้าที่อาจซ้ำกัน (Tax ID / ชื่อ / เบอร์โทร / ที่อยู่)">🔍 ตรวจลูกค้าซ้ำ</button>
             <button class="btn btn-secondary btn-sm" onclick="syncCustomersFromOrders(true)" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-weight:700" title="ดึงข้อมูลลูกค้าจากออเดอร์ทั้งหมดมาจัดเก็บบน Database">📥 ดึงลูกค้าจากออเดอร์</button>
             <button class="btn btn-primary btn-sm" onclick="openNewCustomerModal()">+ เพิ่มลูกค้า</button>
           </div>
@@ -46624,19 +46641,181 @@ function openEditCustomerModal(id) {
   renderCustomerModal('✏️ แก้ไขข้อมูลลูกค้า: ' + c.name, c);
 }
 
+function _normThaiText(s) {
+  return String(s || '').replace(/\u0E4D\u0E32/g, '\u0E33').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function _normCustNameForDup(s) {
+  return _normThaiText(s)
+    .replace(/^(บริษัท|บจก\.?|หจก\.?|ห้างหุ้นส่วนจำกัด|ร้าน)\s*/i, '')
+    .replace(/(?:\s*(?:จำกัด|\(มหาชน\)|\(สำนักงานใหญ่\)|สำนักงานใหญ่))+$/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function _normTaxIdDigits(s) {
+  return String(s || '').replace(/\D+/g, '');
+}
+
+function _normPhoneForDup(s) {
+  const d = String(s || '').replace(/\D+/g, '');
+  return d.length >= 9 ? d.slice(-9) : '';
+}
+
+function _normAddrForDup(s) {
+  return _normThaiText(s).replace(/[,.\-/]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function findDuplicateCustomers(candidate, excludeId = null, list = null) {
+  const source = Array.isArray(list) ? list : (typeof _allCustomers !== 'undefined' && Array.isArray(_allCustomers) ? _allCustomers : []);
+  if (!candidate || !source.length) return [];
+
+  const qCode = String(candidate.code || '').trim().toUpperCase();
+  const qTax = _normTaxIdDigits(candidate.tax_id);
+  const qNameExact = _normThaiText(candidate.name);
+  const qNameNorm = _normCustNameForDup(candidate.name);
+  const qPhone = _normPhoneForDup(candidate.phone);
+  const qAddrs = [_normAddrForDup(candidate.billing_address), _normAddrForDup(candidate.shipping_address)].filter(a => a.length >= 15);
+
+  const matches = [];
+  for (const c of source) {
+    if (excludeId && c.id === excludeId) continue;
+    const reasons = [];
+
+    if (qCode && c.code && String(c.code).trim().toUpperCase() === qCode) {
+      reasons.push('รหัสลูกค้าซ้ำ');
+    }
+    const cTax = _normTaxIdDigits(c.tax_id);
+    if (qTax.length >= 10 && cTax.length >= 10 && qTax === cTax) {
+      reasons.push('เลขประจำตัวผู้เสียภาษี (Tax ID 13 หลัก) ซ้ำ');
+    }
+    const cNameExact = _normThaiText(c.name);
+    const cNameNorm = _normCustNameForDup(c.name);
+    if (qNameExact && qNameExact !== '-' && qNameExact !== 'ลูกค้าทั่วไป') {
+      if (cNameExact === qNameExact || (qNameNorm.length >= 3 && cNameNorm === qNameNorm)) {
+        reasons.push('ชื่อลูกค้าซ้ำ');
+      }
+    }
+    const cPhone = _normPhoneForDup(c.phone);
+    if (qPhone && cPhone && qPhone === cPhone) {
+      reasons.push('เบอร์โทรศัพท์ซ้ำ');
+    }
+    if (qAddrs.length) {
+      const cAddrs = [_normAddrForDup(c.billing_address), _normAddrForDup(c.shipping_address)].filter(a => a.length >= 15);
+      if (cAddrs.some(ca => qAddrs.includes(ca))) {
+        reasons.push('ที่อยู่ซ้ำ');
+      }
+    }
+
+    if (reasons.length) matches.push({ customer: c, reasons });
+  }
+  return matches;
+}
+
+function checkCustomerModalDuplicates() {
+  const box = document.getElementById('mc-dup-warning');
+  if (!box) return;
+  const candidate = {
+    code: document.getElementById('mc-code')?.value || '',
+    name: document.getElementById('mc-name')?.value || '',
+    tax_id: document.getElementById('mc-tax')?.value || '',
+    phone: document.getElementById('mc-phone')?.value || '',
+    billing_address: document.getElementById('mc-billing')?.value || '',
+    shipping_address: document.getElementById('mc-shipping')?.value || ''
+  };
+  const dups = findDuplicateCustomers(candidate, _editingCustomerId);
+  if (!dups.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div style="font-weight:800;color:#991b1b;font-size:13px;margin-bottom:6px">
+      ⚠️ พบข้อมูลลูกค้าซ้ำในระบบ (${dups.length} รายการ) — ป้องกันการสร้าง Customer Code ซ้ำ
+    </div>
+    <div style="display:grid;gap:6px">
+      ${dups.slice(0, 5).map(({ customer: c, reasons }) => `
+        <div style="background:#fff;border:1px solid #fecaca;border-radius:7px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div style="font-size:12px;line-height:1.45">
+            <div>
+              <span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-weight:700;padding:1px 6px;border-radius:4px">🏷️ ${escapeHTML(c.code || 'ไม่มีรหัส')}</span>
+              ${miniCopyBtn(c.code, 'รหัสลูกค้า')}
+              <strong style="margin-left:4px;color:#0f172a">${escapeHTML(c.name || '-')}</strong>
+            </div>
+            <div style="color:#475569;font-size:11px;margin-top:2px">
+              ${c.tax_id ? `Tax ID: <b class="font-mono">${escapeHTML(c.tax_id)}</b> · ` : ''}
+              ${c.phone ? `โทร: <b>${escapeHTML(c.phone)}</b> · ` : ''}
+              <span style="color:#b91c1c;font-weight:700">${reasons.map(escapeHTML).join(', ')}</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px" onclick="openEditCustomerModal('${c.id}')">✏️ เปิดดู/แก้ไขรหัสนี้</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+async function openDuplicateCustomersModal() {
+  await ensureCustomersLoaded();
+  const all = _allCustomers || [];
+  const groups = [];
+  const addGroups = (label, keyFn) => {
+    const map = new Map();
+    for (const c of all) {
+      const k = keyFn(c);
+      if (!k) continue;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(c);
+    }
+    for (const [k, list] of map.entries()) {
+      if (list.length > 1) groups.push({ label, key: k, list });
+    }
+  };
+  addGroups('เลขประจำตัวผู้เสียภาษี (Tax ID)', c => { const d = _normTaxIdDigits(c.tax_id); return d.length >= 10 ? d : ''; });
+  addGroups('เบอร์โทรศัพท์', c => _normPhoneForDup(c.phone));
+  addGroups('ชื่อลูกค้า', c => { const n = _normCustNameForDup(c.name); return (n.length >= 3 && n !== 'ลูกค้าทั่วไป') ? n : ''; });
+  addGroups('ที่อยู่', c => { const a = _normAddrForDup(c.billing_address || c.shipping_address); return a.length >= 15 ? a : ''; });
+
+  showDynamicModal(`🔍 ผลการตรวจสอบลูกค้าซ้ำ (${groups.length} กลุ่ม · จากทั้งหมด ${all.length} ราย)`, groups.length ? `
+    <div style="display:grid;gap:10px;max-height:65vh;overflow-y:auto">
+      ${groups.map(g => `
+        <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#92400e;margin-bottom:6px">⚠️ ${escapeHTML(g.label)}ซ้ำ (${g.list.length} รายการ)</div>
+          <div style="display:grid;gap:5px">
+            ${g.list.map(c => `
+              <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+                <div>
+                  <span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-weight:700">${escapeHTML(c.code || 'ไม่มีรหัส')}</span>
+                  ${miniCopyBtn(c.code, 'รหัสลูกค้า')}
+                  <b style="margin-left:4px">${escapeHTML(c.name || '-')}</b>
+                  <div style="font-size:11px;color:#64748b">Tax: ${escapeHTML(c.tax_id || '-')} · โทร: ${escapeHTML(c.phone || '-')} · ${escapeHTML((c.billing_address || c.shipping_address || '-').slice(0, 80))}</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" style="font-size:11px" onclick="openEditCustomerModal('${c.id}')">✏️ แก้ไข</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  ` : '<div style="text-align:center;padding:24px;color:var(--green);font-weight:700">✅ ไม่พบข้อมูลลูกค้าซ้ำ</div>',
+  `<button class="btn btn-primary" onclick="closeModal('modal-dynamic')">ปิด</button>`);
+}
+
 function renderCustomerModal(title, c) {
   showDynamicModal(title, `
+    <div id="mc-dup-warning" style="display:none;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:8px;padding:10px 12px;margin-bottom:12px"></div>
     <div class="grid-2">
       <div class="form-group" style="grid-column:1/-1">
         <label>ชื่อลูกค้า / บริษัท <span style="color:var(--red)">*</span></label>
-        <input type="text" id="mc-name" value="${escapeHTML(c.name || '')}" placeholder="เช่น บริษัท สยามซีล เอ็นจิเนียริ่ง จำกัด">
+        <input type="text" id="mc-name" value="${escapeHTML(c.name || '')}" oninput="checkCustomerModalDuplicates()" placeholder="เช่น บริษัท สยามซีล เอ็นจิเนียริ่ง จำกัด">
       </div>
       <div class="form-group">
         <label style="display:flex;justify-content:space-between;align-items:center">
           <span>รหัสลูกค้า (Customer Code)</span>
-          <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('mc-code').value=generateNextShortCode(getCustomerCodePrefix(document.getElementById('mc-tier')?.value),(_allCustomers||[]).map(x=>x.code))">⚡ สร้างรหัส</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 7px;font-size:11px" onclick="document.getElementById('mc-code').value=generateNextShortCode(getCustomerCodePrefix(document.getElementById('mc-tier')?.value),(_allCustomers||[]).map(x=>x.code));checkCustomerModalDuplicates()">⚡ สร้างรหัส</button>
         </label>
-        <input type="text" id="mc-code" value="${escapeHTML(c.code || '')}" maxlength="10" placeholder="เช่น C0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700">
+        <input type="text" id="mc-code" value="${escapeHTML(c.code || '')}" oninput="checkCustomerModalDuplicates()" maxlength="10" placeholder="เช่น C0001 (เว้นว่างเพื่อสร้างอัตโนมัติ)" style="font-family:var(--mono);font-weight:700">
       </div>
       <div class="form-group">
         <label>ประเภทลูกค้า</label>
@@ -46653,7 +46832,7 @@ function renderCustomerModal(title, c) {
       </div>
       <div class="form-group">
         <label>เลขประจำตัวผู้เสียภาษี (Tax ID 13 หลัก)</label>
-        <input type="text" id="mc-tax" value="${escapeHTML(c.tax_id || '')}" placeholder="01055xxxxxxxx">
+        <input type="text" id="mc-tax" value="${escapeHTML(c.tax_id || '')}" oninput="checkCustomerModalDuplicates()" placeholder="01055xxxxxxxx">
       </div>
       <div class="form-group">
         <label>รหัสสาขา</label>
@@ -46661,7 +46840,7 @@ function renderCustomerModal(title, c) {
       </div>
       <div class="form-group">
         <label>เบอร์โทรศัพท์</label>
-        <input type="text" id="mc-phone" value="${escapeHTML(c.phone || '')}" placeholder="02-xxx-xxxx / 08x-xxx-xxxx">
+        <input type="text" id="mc-phone" value="${escapeHTML(c.phone || '')}" oninput="checkCustomerModalDuplicates()" placeholder="02-xxx-xxxx / 08x-xxx-xxxx">
       </div>
       <div class="form-group">
         <label>อีเมล</label>
@@ -46684,14 +46863,14 @@ function renderCustomerModal(title, c) {
       </div>
       <div class="form-group" style="grid-column:1/-1">
         <label>ที่อยู่ออกใบกำกับภาษี (Billing Address)</label>
-        <textarea id="mc-billing" rows="2" placeholder="ที่อยู่ออกบิลตาม ภ.พ.20...">${escapeHTML(c.billing_address || '')}</textarea>
+        <textarea id="mc-billing" rows="2" oninput="checkCustomerModalDuplicates()" placeholder="ที่อยู่ออกบิลตาม ภ.พ.20...">${escapeHTML(c.billing_address || '')}</textarea>
       </div>
       <div class="form-group" style="grid-column:1/-1">
         <label style="display:flex;justify-content:space-between;align-items:center">
           <span>ที่อยู่จัดส่งสินค้า (Shipping Address)</span>
-          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="document.getElementById('mc-shipping').value = document.getElementById('mc-billing').value">📋 คัดลอกจากที่อยู่ออกบิล</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="document.getElementById('mc-shipping').value = document.getElementById('mc-billing').value;checkCustomerModalDuplicates()">📋 คัดลอกจากที่อยู่ออกบิล</button>
         </label>
-        <textarea id="mc-shipping" rows="2" placeholder="ที่อยู่โรงงาน/หน้างานสำหรับส่งของ...">${escapeHTML(c.shipping_address || '')}</textarea>
+        <textarea id="mc-shipping" rows="2" oninput="checkCustomerModalDuplicates()" placeholder="ที่อยู่โรงงาน/หน้างานสำหรับส่งของ...">${escapeHTML(c.shipping_address || '')}</textarea>
       </div>
       <div class="form-group" style="grid-column:1/-1">
         <label>หมายเหตุ</label>
@@ -46737,6 +46916,27 @@ async function saveCustomerData() {
     payload.welcome_bonus_awarded = true;
     payload.points_balance = 50;
     payload.mechanic_tier = 'bronze';
+  }
+
+  await ensureCustomersLoaded();
+  const dups = findDuplicateCustomers(payload, _editingCustomerId);
+  if (dups.length) {
+    checkCustomerModalDuplicates();
+    document.getElementById('mc-dup-warning')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const hasCodeDup = dups.some(d => d.reasons.includes('รหัสลูกค้าซ้ำ'));
+    const summaryLines = dups.slice(0, 5).map(({ customer: c, reasons }) =>
+      `• [${c.code || 'ไม่มีรหัส'}] ${c.name || '-'}` +
+      (c.tax_id ? ` | Tax ID: ${c.tax_id}` : '') +
+      (c.phone ? ` | โทร: ${c.phone}` : '') +
+      `\n  สาเหตุ: ${reasons.join(', ')}`
+    ).join('\n');
+    if (hasCodeDup) {
+      toast('รหัสลูกค้าซ้ำในระบบ! กรุณาใช้รหัสอื่นหรือแก้ไขรายการเดิม', 'error');
+      alert(`❌ รหัสลูกค้า (Customer Code) ซ้ำกับข้อมูลที่มีอยู่แล้ว:\n\n${summaryLines}`);
+      return;
+    }
+    const ok = confirm(`⚠️ พบข้อมูลลูกค้าซ้ำในระบบ! เพื่อป้องกันการสร้าง Customer Code ซ้ำ:\n\n${summaryLines}\n\nต้องการยืนยันบันทึกซ้ำหรือไม่?\n(กด Cancel เพื่อกลับไปใช้รหัสลูกค้าเดิมที่มีอยู่)`);
+    if (!ok) return;
   }
 
   try {
