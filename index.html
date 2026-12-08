@@ -19832,7 +19832,8 @@ async function stock() {
           <!-- Tab Link PO -->
           <div class="sap-tab-pane" data-pane="linkpo">
             <div class="form-group" style="margin-bottom:12px;max-width:750px">
-              <label style="font-weight:700;font-size:13px">เลือก PO ที่ต้องการเชื่อมโยง <span style="font-size:11px;color:var(--text3);font-weight:400">(เลือกได้หลาย PO หรือไม่เลือกก็ได้ · เฉพาะ PO ที่ส่งสั่งซื้อแล้ว ไม่แสดงแบบร่าง)</span></label>
+              <label style="font-weight:700;font-size:13px">เลือก PO ที่ต้องการเชื่อมโยง <span style="font-size:11px;color:var(--text3);font-weight:400">(เลือกได้หลาย PO หรือไม่เลือกก็ได้ · แสดง PO ที่รอรับ และ PO ที่ปิดรับแล้วแต่ยังมีรายการค้างรับ)</span></label>
+              <input type="text" id="s-po-search" placeholder="🔍 ค้นหาเลข PO / ชื่อ Supplier / ชื่อสินค้า..." oninput="renderStockPOList()" style="width:100%;margin-top:6px;padding:6px 10px;border:1px solid var(--border2);border-radius:6px;font-size:12.5px;box-sizing:border-box">
               <div id="s-po-list" style="max-height:220px;overflow-y:auto;background:#fff;border:1px solid var(--border2);border-radius:8px;padding:6px;margin:8px 0">
                 <div style="padding:10px;color:var(--text3);font-size:12px;text-align:center">กำลังโหลด PO ที่รอรับ...</div>
               </div>
@@ -22246,18 +22247,18 @@ async function delStockMovement(id) {
   loadStockHistory();
 }
 
-// โหลด PO pending ลง dropdown ใน stock modal (เฉพาะสถานะ sent และ partial โดยไม่แสดง draft)
+// โหลด PO pending ลง dropdown ใน stock modal (รวมถึง PO ที่ปิดรับแล้วแต่ยังมีสินค้าค้างรับ โดยไม่แสดง draft/cancelled)
 async function loadPODropdownForStock(preselectedPOIds=[]) {
   let q = sb.from('purchase_orders')
     .select('*,purchase_order_items(*)')
-    .in('status', ['sent','partial'])
+    .in('status', ['sent','partial','received'])
     .order('po_date', {ascending:false});
   if (currentShop?.id) q = q.eq('shop_id', currentShop.id);
   // Fetch the PO opened from its detail directly: it may be outside the default query limit.
   let selectedQuery = null;
   if (preselectedPOIds.length) {
     selectedQuery = sb.from('purchase_orders').select('*,purchase_order_items(*)')
-      .in('id', preselectedPOIds).in('status', ['sent','partial']);
+      .in('id', preselectedPOIds).in('status', ['sent','partial','received']);
     if (currentShop?.id) selectedQuery = selectedQuery.eq('shop_id', currentShop.id);
   }
   const [{ data, error }, selectedResult] = await Promise.all([q, selectedQuery]);
@@ -22267,27 +22268,60 @@ async function loadPODropdownForStock(preselectedPOIds=[]) {
   if (selectedResult?.error) console.error('Error loading selected PO for stock:', selectedResult.error);
   const list = document.getElementById('s-po-list');
   if (!list) return;
+  const searchEl = document.getElementById('s-po-search');
+  if (searchEl && !preselectedPOIds.length) searchEl.value = '';
   const poById = new Map((data||[]).map(po => [po.id, po]));
   (selectedResult?.data||[]).forEach(po => poById.set(po.id, po));
-  const pendingPOs = [...poById.values()].filter(po => po.status !== 'draft').map(po => {
+  const pendingPOs = [...poById.values()].filter(po => po.status !== 'draft' && po.status !== 'cancelled').map(po => {
     const poItems = po.purchase_order_items || [];
     const hasPending = poItems.some(it => Number(it.qty_ordered) > Number(it.qty_received||0));
     return { ...po, pendingItems:poItems, hasPending };
   }).filter(po => po.hasPending);
   list._poData = pendingPOs;
-  if (!pendingPOs.length) {
-    list.innerHTML = '<div style="padding:10px;color:var(--text3);font-size:12px;text-align:center">ไม่มี PO ที่ส่งสั่งซื้อแล้วรอรับสินค้า (PO แบบร่างจะไม่แสดง)</div>';
+  list._selectedIds = new Set((preselectedPOIds || []).map(String));
+  renderStockPOList();
+}
+
+function toggleStockPOCheck(poId, checked) {
+  const list = document.getElementById('s-po-list');
+  if (!list) return;
+  if (!list._selectedIds) list._selectedIds = new Set();
+  if (checked) list._selectedIds.add(String(poId));
+  else list._selectedIds.delete(String(poId));
+  updateStockPOSelectionSummary();
+}
+
+function renderStockPOList() {
+  const list = document.getElementById('s-po-list');
+  if (!list) return;
+  const allPOs = list._poData || [];
+  const selectedIds = list._selectedIds || new Set();
+  const q = (document.getElementById('s-po-search')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? allPOs.filter(po => {
+        const ref = typeof getPOSupplierRef === 'function' ? getPOSupplierRef(po) : '';
+        const itemText = (po.pendingItems || []).map(it => `${it.product_name || ''} ${it.sku || ''}`).join(' ');
+        const hay = `${po.po_no || ''} ${po.supplier_name || ''} ${ref} ${itemText}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : allPOs;
+
+  if (!filtered.length) {
+    list.innerHTML = `<div style="padding:10px;color:var(--text3);font-size:12px;text-align:center">${q ? 'ไม่พบ PO ที่ตรงกับคำค้นหา' : 'ไม่มี PO ที่รอรับสินค้า (PO แบบร่างจะไม่แสดง)'}</div>`;
     updateStockPOSelectionSummary();
     return;
   }
-  list.innerHTML = pendingPOs.map(po => {
+  list.innerHTML = filtered.map(po => {
     const pendingQty = po.pendingItems.reduce((sum,it)=>sum+Math.max(0,Number(it.qty_ordered)-Number(it.qty_received||0)),0);
     const pendingCount = po.pendingItems.filter(it => Number(it.qty_ordered) > Number(it.qty_received||0)).length;
-    const statusBadge = po.status === 'partial'
+    const statusBadge = po.status === 'received'
+      ? '<span style="font-size:10px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 6px;border-radius:4px;font-weight:700;margin-left:4px">ปิดรับแล้ว (ค้างรับ)</span>'
+      : po.status === 'partial'
       ? '<span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px">รับบางส่วน</span>'
       : '<span style="font-size:10px;background:#e0f2fe;color:#0284c7;padding:1px 6px;border-radius:4px;font-weight:600;margin-left:4px">ส่งสั่งซื้อแล้ว</span>';
+    const isChecked = selectedIds.has(String(po.id)) ? 'checked' : '';
     return '<label style="display:flex;align-items:flex-start;gap:9px;padding:8px;border-bottom:1px solid var(--border);cursor:pointer">'+
-      '<input type="checkbox" class="s-po-check" value="'+po.id+'" onchange="updateStockPOSelectionSummary()" style="width:17px;height:17px;margin-top:1px">'+
+      '<input type="checkbox" class="s-po-check" value="'+po.id+'" '+isChecked+' onchange="toggleStockPOCheck(this.value, this.checked)" style="width:17px;height:17px;margin-top:1px">'+
       '<span style="min-width:0"><strong style="font-size:12px">'+escapeHTML(po.po_no||'-')+'</strong>'+statusBadge+' · '+escapeHTML(po.supplier_name||'-')+
       '<br><span style="font-size:11px;color:var(--text3)">ค้างรับ '+pendingCount+' รายการ · คงเหลือ '+fmt(pendingQty)+' ชิ้น</span></span></label>';
   }).join('');
@@ -22295,6 +22329,8 @@ async function loadPODropdownForStock(preselectedPOIds=[]) {
 }
 
 function getSelectedStockPOIds() {
+  const list = document.getElementById('s-po-list');
+  if (list?._selectedIds && list._selectedIds.size) return [...list._selectedIds];
   return [...document.querySelectorAll('.s-po-check:checked')].map(el=>el.value);
 }
 
@@ -22309,6 +22345,8 @@ function updateStockPOSelectionSummary() {
 }
 
 function clearStockPOSelection() {
+  const list = document.getElementById('s-po-list');
+  if (list?._selectedIds) list._selectedIds.clear();
   document.querySelectorAll('.s-po-check').forEach(el=>{el.checked=false;});
   updateStockPOSelectionSummary();
 }
