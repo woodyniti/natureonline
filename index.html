@@ -1535,9 +1535,14 @@ tbody td:first-child { color: var(--text); }
 .po-copy-btn:hover { background:#f0f7ff;border-color:var(--blue); }
 .po-copy-btn svg { width:14px!important;height:14px!important;flex-shrink:0; }
 @media (max-width:768px) { .po-copy-btn { min-height:42px;padding:9px 12px;font-size:12px; } }
-.mini-copy-btn { display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:1px 5px;margin-left:4px;background:#fff;border:1px solid #cbd5e1;border-radius:4px;color:#475569;font-size:10px;font-weight:600;cursor:pointer;vertical-align:middle;line-height:1.2;transition:all 0.12s; }
+.mini-copy-btn { display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:1px 5px;margin-left:4px;background:#fff;border:1px solid #cbd5e1;border-radius:4px;color:#475569;font-size:10px;font-weight:600;cursor:pointer;vertical-align:middle;line-height:1.2;transition:all 0.12s;touch-action:manipulation; }
 .mini-copy-btn:hover { background:#eff6ff;border-color:#3b82f6;color:#1d4ed8; }
+.mini-copy-btn:active { transform:scale(0.94);background:#dbeafe;border-color:#2563eb;color:#1d4ed8; }
 .mini-copy-btn svg { width:10px!important;height:10px!important;flex-shrink:0; }
+@media (max-width:768px) {
+  .mini-copy-btn { min-width:26px;min-height:24px;padding:3px 7px;border-radius:6px;font-size:11px;margin-left:5px; }
+  .mini-copy-btn svg { width:12px!important;height:12px!important; }
+}
 /* ── Owner Dashboard v2 ── */
 .period-tabs { display:flex;background:var(--bg3);border-radius:12px;padding:4px;gap:2px;margin-bottom:20px;overflow-x:auto; }
 .period-tab { flex:1;min-width:64px;padding:8px 12px;border:none;background:none;border-radius:9px;font-size:13px;font-weight:500;color:var(--text3);cursor:pointer;transition:all 0.15s;white-space:nowrap;text-align:center; }
@@ -9309,7 +9314,7 @@ async function loadOrders() {
           ${o.customer_contact ? `<div style="font-size:11px;color:var(--text2);margin-top:1px">👤 ผู้ติดต่อ: ${escapeHTML(o.customer_contact)}${miniCopyBtn(o.customer_contact, 'Contact Person')}</div>` : ''}
           ${(()=>{ const em = (typeof getOrderCustomerEmail === 'function' ? getOrderCustomerEmail(o) : (o.customer_email || '')); return em ? `<div style="font-size:11px;color:#0284c7;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="อีเมล: ${escapeHTML(em)}">✉️ ${escapeHTML(em)}${miniCopyBtn(em, 'อีเมล')}</div>` : ''; })()}
           ${o.customer_address ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">📍 ${escapeHTML(o.customer_address)}</div>` : ''}
-          <div style="font-size:11px;color:var(--text3);margin-top:2px">${o.order_date}${getOrderDeliveryDate(o)?' · <b style="color:#0f766e">🚚 ส่ง: '+escapeHTML(getOrderDeliveryDate(o))+'</b>':''}${(typeof getOrderPriceChangeCount === 'function' && getOrderPriceChangeCount(o.id) > 0)?' · <span onclick="event.stopPropagation();openOrderPriceHistoryModal(\''+o.id+'\')" style="color:#991b1b;cursor:pointer;font-weight:700">📝 แก้ไขราคา ('+getOrderPriceChangeCount(o.id)+')</span>':''} · ${o.order_no||'-'}${o.customer_social?' · 📄 '+o.customer_social:''}${o.employees?.name?' · 👤 '+o.employees.name:''}</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:4px;line-height:1.6"><span>${o.order_date}${getOrderDeliveryDate(o)?' · <b style="color:#0f766e">🚚 ส่ง: '+escapeHTML(getOrderDeliveryDate(o))+'</b>':''}${(typeof getOrderPriceChangeCount === 'function' && getOrderPriceChangeCount(o.id) > 0)?' · <span onclick="event.stopPropagation();openOrderPriceHistoryModal(\''+o.id+'\')" style="color:#991b1b;cursor:pointer;font-weight:700">📝 แก้ไขราคา ('+getOrderPriceChangeCount(o.id)+')</span>':''}</span><span>· <b class="font-mono" style="color:var(--text2)">${escapeHTML(o.order_no||'-')}</b>${miniCopyBtn(o.order_no,'เลขที่ออเดอร์')}</span>${o.customer_social?`<span>· 📄 ${escapeHTML(o.customer_social)}${miniCopyBtn(o.customer_social,'Reference')}</span>`:''}${o.employees?.name?`<span>· 👤 ${escapeHTML(o.employees.name)}</span>`:''}</div>
           ${shopeeReconciliationBadge(o)}
           ${lazadaReconciliationBadge(o)}
           ${(()=>{
@@ -9343,8 +9348,9 @@ async function loadOrders() {
                     (cleanItemName ? prodByName[cleanItemName] : null) || 
                     (it.sku ? prodBySku[it.sku.trim().toLowerCase()] : null) ||
                     (cleanItemName ? prodBySku[cleanItemName] : null);
-          const partNoTxt = p?.part_no ? ` <span style="font-size:9.5px;color:var(--text3);background:var(--bg3);padding:1px 4px;border-radius:3px;font-family:var(--mono)">#${escapeHTML(p.part_no)}</span>` : '';
-          const skuTxt = (it.sku || p?.sku) ? ` <span style="font-size:9.5px;color:var(--accent);background:#eff6ff;padding:1px 4px;border-radius:3px;font-family:var(--mono)">[${escapeHTML(it.sku || p.sku)}]</span>` : '';
+          const partNoTxt = p?.part_no ? ` <span style="font-size:9.5px;color:var(--text3);background:var(--bg3);padding:1px 4px;border-radius:3px;font-family:var(--mono)">#${escapeHTML(p.part_no)}</span>${miniCopyBtn(p.part_no,'Part No')}` : '';
+          const itemSkuVal = it.sku || p?.sku || '';
+          const skuTxt = itemSkuVal ? ` <span style="font-size:9.5px;color:var(--accent);background:#eff6ff;padding:1px 4px;border-radius:3px;font-family:var(--mono)">[${escapeHTML(itemSkuVal)}]</span>${miniCopyBtn(itemSkuVal,'Item Code')}` : '';
           const poMatch = isItemInPO(it);
           const isPoReceived = poMatch && (poMatch.status === 'received' || poMatch.status === 'completed' || Number(poMatch.qty_received || 0) >= Number(it.qty || 1));
           const poTag = poMatch 
@@ -9361,7 +9367,8 @@ async function loadOrders() {
                 ? ` <span class="badge" onclick="event.stopPropagation();openOrderFulfillmentModal('${o.id}')" style="cursor:pointer;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px" title="ปิดเอกสารแบบ SAP B1 แล้ว">🔒 ส่งตามรับ ${shippedQty} ชิ้น</span>`
                 : '');
           let stockHtml = '';
-          let nameHtml = escapeHTML(it.product_name || p?.name || '');
+          const rawItemDesc = it.product_name || p?.name || '';
+          let nameHtml = escapeHTML(rawItemDesc) + miniCopyBtn(rawItemDesc, 'Item Description');
           let quickAddBtn = '';
           let factoryStockHtml = '';
           if (p && p.id) {
@@ -9430,7 +9437,7 @@ async function loadOrders() {
             const bStyle = isRec ? 'background:#dcfce7;color:#166534;border:1px solid #86efac' : 'background:#f0fdf4;color:#15803d;border:1px solid #86efac';
             const pIcon = isRec ? '✓' : '🛒';
             const pLabel = isRec ? `${po.po_no} (รับแล้ว)` : po.po_no;
-            return `<span class="badge" style="${bStyle};font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px" onclick="event.stopPropagation();showPage('purchase');setTimeout(()=>viewPO('${po.po_id}'),250)">${pIcon} PO: ${escapeHTML(pLabel)}</span>`;
+            return `<span style="display:inline-flex;align-items:center;gap:2px"><span class="badge" style="${bStyle};font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px" onclick="event.stopPropagation();showPage('purchase');setTimeout(()=>viewPO('${po.po_id}'),250)">${pIcon} PO: ${escapeHTML(pLabel)}</span>${miniCopyBtn(po.po_no,'เลขที่ PO')}</span>`;
           }).join('')}</div>` : '');
       })()}
       ${(()=>{
