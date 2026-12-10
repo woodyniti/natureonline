@@ -8463,9 +8463,17 @@ async function orders() {
                 </div>
                 <div class="sap-field-row">
                   <span class="sap-field-label">Contact Person</span>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                    <input type="text" id="o-contact" placeholder="ชื่อผู้ติดต่อ (ไม่บังคับ)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
-                    <input type="text" id="o-phone" placeholder="เบอร์โทร 0x-xxxx-xxxx" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                  <div style="width:100%">
+                    <div id="o-contact-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+                      <select id="o-contact-sel" onchange="onDocContactSelect('o',this.value)" style="flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                        <option value="">-- เลือกผู้ติดต่อที่บันทึกไว้ --</option>
+                      </select>
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="addDocContactToCustomer('o')" title="บันทึกผู้ติดต่อที่กรอกอยู่เพิ่มเข้าฐานข้อมูลลูกค้านี้" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มผู้ติดต่อ</button>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                      <input type="text" id="o-contact" placeholder="ชื่อผู้ติดต่อ (ไม่บังคับ)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                      <input type="text" id="o-phone" placeholder="เบอร์โทร 0x-xxxx-xxxx" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                    </div>
                   </div>
                 </div>
                 <div class="sap-field-row">
@@ -8567,6 +8575,12 @@ async function orders() {
                     <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('bill-to-ship','o')" title="คัดลอกจากชื่อบริษัทและที่อยู่ออกบิล → ที่อยู่จัดส่ง">📋 คัดลอกจากออกบิล/บริษัท ➔ จัดส่ง</button>
                     <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('ship-to-bill','o')" title="คัดลอกที่อยู่จัดส่ง → ข้อมูลออกบิลและชื่อบริษัท">📋 คัดลอกจัดส่ง ➔ ออกบิล/บริษัท</button>
                   </div>
+                </div>
+                <div id="o-addr-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+                  <select id="o-addr-sel" onchange="onDocAddressSelect('o',this.value)" style="flex:1;min-width:170px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                    <option value="">-- เลือกที่อยู่จัดส่งที่บันทึกไว้ --</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="addDocAddressToCustomer('o')" title="บันทึกที่อยู่จัดส่งนี้เพิ่มเข้าฐานข้อมูลลูกค้า" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มที่อยู่จัดส่ง</button>
                 </div>
                 <textarea id="o-address" rows="3" placeholder="ที่อยู่จัดส่ง / บ้านเลขที่ / แขวง / เขต / จังหวัด / รหัสไปรษณีย์" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px;box-sizing:border-box;resize:vertical"></textarea>
               </div>
@@ -9773,6 +9787,7 @@ async function openNewOrder() {
   
   // reset mechanic club check (v4.08)
   window._activeClubCust_o = null;
+  if (typeof refreshDocContactAndAddrPickers === 'function') refreshDocContactAndAddrPickers('o', null);
   const clubBanner = document.getElementById('o-mechanic-club-banner');
   if (clubBanner) clubBanner.innerHTML = '';
   const clubBadge = document.getElementById('o-club-disc-badge');
@@ -10380,7 +10395,8 @@ window.copyShipToBill = copyShipToBill;
 function searchOrderCustomer(q) { _renderCustDropdown('o-cust-dd', 'fillCustomerFromOrder', q); }
 function fillCustomerFromOrder(idx) {
   const dd = document.getElementById('o-cust-dd');
-  _fillCustFields(dd?._matches?.[idx], {
+  const matched = dd?._matches?.[idx];
+  _fillCustFields(matched, {
     name: 'o-cust',
     user: 'o-username',
     ref: 'o-ref',
@@ -10393,6 +10409,7 @@ function fillCustomerFromOrder(idx) {
     branch: 'o-branch',
     billing: 'o-billing-address'
   });
+  refreshDocContactAndAddrPickers('o', matched);
   if (dd) dd.style.display = 'none';
 }
 
@@ -10400,7 +10417,8 @@ function fillCustomerFromOrder(idx) {
 function searchEditCustomer(q) { _renderCustDropdown('ed-cust-dd', 'fillEditCustomer', q); }
 function fillEditCustomer(idx) {
   const dd = document.getElementById('ed-cust-dd');
-  _fillCustFields(dd?._matches?.[idx], {
+  const matched = dd?._matches?.[idx];
+  _fillCustFields(matched, {
     name: 'ed-cust',
     user: 'ed-username',
     ref: 'ed-ref',
@@ -10413,6 +10431,7 @@ function fillEditCustomer(idx) {
     branch: 'ed-branch',
     billing: 'ed-billing-address'
   });
+  refreshDocContactAndAddrPickers('ed', matched);
   if (dd) dd.style.display = 'none';
 }
 
@@ -10445,7 +10464,197 @@ function fillQuoteCustomer(idx) {
       badgeEl.innerHTML = '';
     }
   }
+  refreshDocContactAndAddrPickers('qt', matched);
   if (dd) dd.style.display = 'none';
+}
+
+window._docCustomerId = window._docCustomerId || {};
+
+function parseCustomerMeta(cust) {
+  const raw = String(cust?.notes || '');
+  let contacts = [];
+  let shipping_addresses = [];
+  const m = raw.match(/<!--CUST_META:([\s\S]*?)-->/);
+  if (m) {
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (Array.isArray(parsed.contacts)) contacts = parsed.contacts.filter(x => x && (x.name || x.phone || x.email));
+      if (Array.isArray(parsed.shipping_addresses)) shipping_addresses = parsed.shipping_addresses.filter(x => x && x.address);
+    } catch (e) {}
+  }
+  const cleanNotes = raw.replace(/<!--CUST_META:[\s\S]*?-->/g, '').trim();
+  const baseContactName = String(cust?.contact_person || cust?.customer_contact || '').trim();
+  const basePhone = String(cust?.phone || cust?.customer_phone || '').trim();
+  const baseEmail = String(cust?.email || cust?.customer_email || '').trim();
+  if ((baseContactName || basePhone) && !contacts.some(c => (c.name || '').trim() === baseContactName && (c.phone || '').trim() === basePhone)) {
+    contacts = [{ name: baseContactName || (cust?.name || ''), position: '', phone: basePhone, email: baseEmail }, ...contacts];
+  }
+  const baseShip = String(cust?.shipping_address || '').trim();
+  const baseBill = String(cust?.billing_address || '').trim();
+  if (baseShip && !shipping_addresses.some(a => a.address.trim() === baseShip)) {
+    shipping_addresses = [{ label: 'ที่อยู่จัดส่งหลัก', address: baseShip }, ...shipping_addresses];
+  }
+  if (baseBill && !shipping_addresses.some(a => a.address.trim() === baseBill)) {
+    shipping_addresses = [...shipping_addresses, { label: 'ที่อยู่ออกบิล', address: baseBill }];
+  }
+  return { contacts, shipping_addresses, cleanNotes };
+}
+
+function serializeCustomerMeta(cleanNotes, meta) {
+  const clean = String(cleanNotes || '').replace(/<!--CUST_META:[\s\S]*?-->/g, '').trim();
+  const payload = {
+    contacts: Array.isArray(meta?.contacts) ? meta.contacts : [],
+    shipping_addresses: Array.isArray(meta?.shipping_addresses) ? meta.shipping_addresses : []
+  };
+  if (!payload.contacts.length && !payload.shipping_addresses.length) return clean;
+  return (clean ? clean + '\n' : '') + '<!--CUST_META:' + JSON.stringify(payload) + '-->';
+}
+
+function resolveCustomerForDoc(prefix, fallbackObj = null) {
+  const list = (typeof _allCustomers !== 'undefined' && Array.isArray(_allCustomers)) ? _allCustomers : [];
+  if (fallbackObj && fallbackObj.id) {
+    const byId = list.find(x => x.id === fallbackObj.id);
+    if (byId) return byId;
+  }
+  const savedId = window._docCustomerId?.[prefix];
+  if (savedId) {
+    const bySaved = list.find(x => x.id === savedId);
+    if (bySaved) return bySaved;
+  }
+  const name = (document.getElementById(prefix + '-cust')?.value || '').trim();
+  const company = (document.getElementById(prefix + '-company')?.value || '').trim();
+  const tax = (document.getElementById(prefix + '-tax-id')?.value || '').trim();
+  const phone = (document.getElementById(prefix + '-phone')?.value || '').trim();
+  if (typeof findCustomerClubData === 'function' && (name || company || tax || phone)) {
+    const found = findCustomerClubData({ customer_name: name, company_name: company, tax_id: tax, phone });
+    if (found) {
+      const real = list.find(x => x.id === found.id);
+      if (real) return real;
+    }
+  }
+  return null;
+}
+
+function refreshDocContactAndAddrPickers(prefix, custObj = null) {
+  const realCust = resolveCustomerForDoc(prefix, custObj);
+  if (realCust?.id) window._docCustomerId[prefix] = realCust.id;
+  else if (custObj === null) delete window._docCustomerId[prefix];
+
+  const meta = realCust ? parseCustomerMeta(realCust) : { contacts: [], shipping_addresses: [] };
+  const cSel = document.getElementById(prefix + '-contact-sel');
+  if (cSel) {
+    cSel._items = meta.contacts;
+    cSel.innerHTML = `<option value="">-- เลือกผู้ติดต่อ (${meta.contacts.length} คน) --</option>` +
+      meta.contacts.map((c, idx) => {
+        const parts = [c.name || '-', c.position ? `(${c.position})` : '', c.phone ? `· ${c.phone}` : ''].filter(Boolean).join(' ');
+        return `<option value="${idx}">${escapeHTML(parts)}</option>`;
+      }).join('');
+  }
+  const aSel = document.getElementById(prefix + '-addr-sel');
+  if (aSel) {
+    aSel._items = meta.shipping_addresses;
+    aSel.innerHTML = `<option value="">-- เลือกที่อยู่จัดส่ง (${meta.shipping_addresses.length} แห่ง) --</option>` +
+      meta.shipping_addresses.map((a, idx) => {
+        const lbl = a.label ? `[${a.label}] ` : '';
+        const preview = String(a.address || '').replace(/\s+/g, ' ').slice(0, 75);
+        return `<option value="${idx}">${escapeHTML(lbl + preview)}</option>`;
+      }).join('');
+  }
+}
+
+function onDocContactSelect(prefix, idxStr) {
+  const cSel = document.getElementById(prefix + '-contact-sel');
+  const item = cSel?._items?.[Number(idxStr)];
+  if (!item) return;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
+  setVal(prefix + '-contact', item.name || '');
+  if (item.phone) setVal(prefix + '-phone', item.phone);
+  if (item.position) setVal(prefix + '-contact-position', item.position);
+  if (item.email) {
+    setVal(prefix + '-email', item.email);
+    setVal(prefix + '-contact-email', item.email);
+  }
+  toast(`เลือกผู้ติดต่อ: ${item.name || item.phone} ✓`, 'success');
+}
+
+function onDocAddressSelect(prefix, idxStr) {
+  const aSel = document.getElementById(prefix + '-addr-sel');
+  const item = aSel?._items?.[Number(idxStr)];
+  if (!item) return;
+  const addrEl = document.getElementById(prefix + '-address');
+  if (addrEl) addrEl.value = item.address || '';
+  toast(`เลือกที่อยู่จัดส่ง: ${item.label || 'เรียบร้อย'} ✓`, 'success');
+}
+
+async function addDocContactToCustomer(prefix) {
+  await ensureCustomersLoaded();
+  const cust = resolveCustomerForDoc(prefix);
+  if (!cust) {
+    toast('กรุณาเลือกหรือบันทึกลูกค้าลงฐานข้อมูลก่อนเพิ่มผู้ติดต่อ', 'error');
+    return;
+  }
+  const name = (document.getElementById(prefix + '-contact')?.value || '').trim();
+  const phone = (document.getElementById(prefix + '-phone')?.value || '').trim();
+  const position = (document.getElementById(prefix + '-contact-position')?.value || '').trim();
+  const email = (document.getElementById(prefix + '-email')?.value || document.getElementById(prefix + '-contact-email')?.value || '').trim();
+  if (!name && !phone) {
+    toast('กรุณากรอกชื่อผู้ติดต่อ หรือเบอร์โทรในช่องก่อนกด + เพิ่มผู้ติดต่อ', 'error');
+    document.getElementById(prefix + '-contact')?.focus();
+    return;
+  }
+  const meta = parseCustomerMeta(cust);
+  const exists = meta.contacts.some(c =>
+    (c.name || '').trim().toLowerCase() === name.toLowerCase() &&
+    (c.phone || '').trim() === phone
+  );
+  if (exists) {
+    toast('ผู้ติดต่อนี้มีอยู่ในฐานข้อมูลลูกค้าแล้ว', 'info');
+    refreshDocContactAndAddrPickers(prefix, cust);
+    return;
+  }
+  meta.contacts.push({ name: name || cust.name || '-', position, phone, email });
+  const newNotes = serializeCustomerMeta(meta.cleanNotes, meta);
+  const { error } = await sb.from('customers').update({ notes: newNotes, updated_at: new Date().toISOString() }).eq('id', cust.id);
+  if (error) { toast('บันทึกผู้ติดต่อไม่สำเร็จ: ' + error.message, 'error'); return; }
+  cust.notes = newNotes;
+  refreshDocContactAndAddrPickers(prefix, cust);
+  const cSel = document.getElementById(prefix + '-contact-sel');
+  if (cSel && cSel._items?.length) cSel.value = String(cSel._items.length - 1);
+  toast(`เพิ่มผู้ติดต่อ "${name || phone}" ให้ลูกค้า [${cust.code || cust.name}] แล้ว ✓`, 'success');
+}
+
+async function addDocAddressToCustomer(prefix) {
+  await ensureCustomersLoaded();
+  const cust = resolveCustomerForDoc(prefix);
+  if (!cust) {
+    toast('กรุณาเลือกหรือบันทึกลูกค้าลงฐานข้อมูลก่อนเพิ่มที่อยู่จัดส่ง', 'error');
+    return;
+  }
+  const address = (document.getElementById(prefix + '-address')?.value || '').trim();
+  if (!address) {
+    toast('กรุณากรอกที่อยู่จัดส่งก่อนกด + เพิ่มที่อยู่จัดส่ง', 'error');
+    document.getElementById(prefix + '-address')?.focus();
+    return;
+  }
+  const meta = parseCustomerMeta(cust);
+  const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (meta.shipping_addresses.some(a => norm(a.address) === norm(address))) {
+    toast('ที่อยู่จัดส่งนี้มีอยู่ในฐานข้อมูลลูกค้าแล้ว', 'info');
+    refreshDocContactAndAddrPickers(prefix, cust);
+    return;
+  }
+  const defaultLbl = `ที่อยู่จัดส่ง #${meta.shipping_addresses.length + 1}`;
+  const label = prompt('ตั้งชื่อย่อสำหรับที่อยู่นี้ (เช่น โรงงาน 2, คลังบางพลี, หน้างาน):', defaultLbl);
+  if (label === null) return;
+  meta.shipping_addresses.push({ label: (label || defaultLbl).trim(), address });
+  const newNotes = serializeCustomerMeta(meta.cleanNotes, meta);
+  const { error } = await sb.from('customers').update({ notes: newNotes, updated_at: new Date().toISOString() }).eq('id', cust.id);
+  if (error) { toast('บันทึกที่อยู่จัดส่งไม่สำเร็จ: ' + error.message, 'error'); return; }
+  cust.notes = newNotes;
+  refreshDocContactAndAddrPickers(prefix, cust);
+  const aSel = document.getElementById(prefix + '-addr-sel');
+  if (aSel && aSel._items?.length) aSel.value = String(aSel._items.length - 1);
+  toast(`เพิ่มที่อยู่จัดส่ง "${(label || defaultLbl).trim()}" ให้ลูกค้า [${cust.code || cust.name}] แล้ว ✓`, 'success');
 }
 
 async function quickSaveQuoteCustomerToDB() {
@@ -12863,9 +13072,17 @@ async function viewOrder(orderId) {
             </div>
             <div class="sap-field-row">
               <span class="sap-field-label">Contact Person</span>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                <div style="display:flex;gap:4px;align-items:center"><input id="ed-contact" value="${(order.customer_contact||'').replace(/"/g,'&quot;')}" placeholder="ชื่อผู้ติดต่อ (ไม่บังคับ)" style="${iStyle}">${miniCopyInputBtn('ed-contact', 'Contact Person')}</div>
-                <div style="display:flex;gap:4px;align-items:center"><input id="ed-phone" value="${(order.customer_phone||'').replace(/"/g,'&quot;')}" placeholder="เบอร์โทรศัพท์" style="${iStyle}">${miniCopyInputBtn('ed-phone', 'เบอร์โทร')}</div>
+              <div style="width:100%">
+                <div id="ed-contact-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+                  <select id="ed-contact-sel" onchange="onDocContactSelect('ed',this.value)" style="flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                    <option value="">-- เลือกผู้ติดต่อที่บันทึกไว้ --</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="addDocContactToCustomer('ed')" title="บันทึกผู้ติดต่อที่กรอกอยู่เพิ่มเข้าฐานข้อมูลลูกค้านี้" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มผู้ติดต่อ</button>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                  <div style="display:flex;gap:4px;align-items:center"><input id="ed-contact" value="${(order.customer_contact||'').replace(/"/g,'&quot;')}" placeholder="ชื่อผู้ติดต่อ (ไม่บังคับ)" style="${iStyle}">${miniCopyInputBtn('ed-contact', 'Contact Person')}</div>
+                  <div style="display:flex;gap:4px;align-items:center"><input id="ed-phone" value="${(order.customer_phone||'').replace(/"/g,'&quot;')}" placeholder="เบอร์โทรศัพท์" style="${iStyle}">${miniCopyInputBtn('ed-phone', 'เบอร์โทร')}</div>
+                </div>
               </div>
             </div>
             <div class="sap-field-row">
@@ -12973,6 +13190,12 @@ async function viewOrder(orderId) {
                 <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('bill-to-ship','ed')" title="คัดลอกจากชื่อบริษัทและที่อยู่ออกบิล → ที่อยู่จัดส่ง">📋 คัดลอกจากออกบิล/บริษัท ➔ จัดส่ง</button>
                 <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('ship-to-bill','ed')" title="คัดลอกที่อยู่จัดส่ง → ข้อมูลออกบิลและชื่อบริษัท">📋 คัดลอกจัดส่ง ➔ ออกบิล/บริษัท</button>
               </div>
+            </div>
+            <div id="ed-addr-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+              <select id="ed-addr-sel" onchange="onDocAddressSelect('ed',this.value)" style="flex:1;min-width:170px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                <option value="">-- เลือกที่อยู่จัดส่งที่บันทึกไว้ --</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addDocAddressToCustomer('ed')" title="บันทึกที่อยู่จัดส่งนี้เพิ่มเข้าฐานข้อมูลลูกค้า" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มที่อยู่จัดส่ง</button>
             </div>
             <textarea id="ed-address" rows="3" placeholder="ระบุที่อยู่จัดส่ง..." style="${iStyle};resize:vertical">${order.customer_address||''}</textarea>
           </div>
@@ -13216,6 +13439,9 @@ async function viewOrder(orderId) {
   // ── Auto-Check Mechanic Club Membership & Points for Edit Order (v4.08) ──
   if (typeof checkAndRenderOrderCustomerClub === 'function') {
     checkAndRenderOrderCustomerClub(order, 'ed');
+  }
+  if (typeof refreshDocContactAndAddrPickers === 'function') {
+    ensureCustomersLoaded().then(() => refreshDocContactAndAddrPickers('ed'));
   }
 }
 
@@ -25487,9 +25713,17 @@ async function quotations() {
                 </div>
                 <div class="sap-field-row">
                   <span class="sap-field-label">Contact Person</span>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                    <input type="text" id="qt-contact" placeholder="ชื่อ-นามสกุล ผู้ติดต่อ" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
-                    <input type="text" id="qt-contact-position" placeholder="ตำแหน่ง (ไม่บังคับ)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                  <div style="width:100%">
+                    <div id="qt-contact-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+                      <select id="qt-contact-sel" onchange="onDocContactSelect('qt',this.value)" style="flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                        <option value="">-- เลือกผู้ติดต่อที่บันทึกไว้ --</option>
+                      </select>
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="addDocContactToCustomer('qt')" title="บันทึกผู้ติดต่อที่กรอกอยู่เพิ่มเข้าฐานข้อมูลลูกค้านี้" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มผู้ติดต่อ</button>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                      <input type="text" id="qt-contact" placeholder="ชื่อ-นามสกุล ผู้ติดต่อ" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                      <input type="text" id="qt-contact-position" placeholder="ตำแหน่ง (ไม่บังคับ)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                    </div>
                   </div>
                 </div>
                 <div class="sap-field-row">
@@ -25577,6 +25811,12 @@ async function quotations() {
                     <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('bill-to-ship','qt')" title="คัดลอกจากชื่อบริษัทและที่อยู่ออกบิล → ที่อยู่จัดส่ง">📋 คัดลอกจากออกบิล/บริษัท ➔ จัดส่ง</button>
                     <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;font-weight:600" onclick="copyBetweenShipAndBill('ship-to-bill','qt')" title="คัดลอกที่อยู่จัดส่ง → ข้อมูลออกบิลและชื่อบริษัท">📋 คัดลอกจัดส่ง ➔ ออกบิล/บริษัท</button>
                   </div>
+                </div>
+                <div id="qt-addr-picker-bar" style="display:flex;gap:4px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+                  <select id="qt-addr-sel" onchange="onDocAddressSelect('qt',this.value)" style="flex:1;min-width:170px;background:#f8fafc;border:1px solid var(--border2);border-radius:6px;padding:4px 6px;font-size:12px;color:var(--text)">
+                    <option value="">-- เลือกที่อยู่จัดส่งที่บันทึกไว้ --</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="addDocAddressToCustomer('qt')" title="บันทึกที่อยู่จัดส่งนี้เพิ่มเข้าฐานข้อมูลลูกค้า" style="white-space:nowrap;padding:4px 8px;font-size:11px">+ เพิ่มที่อยู่จัดส่ง</button>
                 </div>
                 <textarea id="qt-address" rows="3" placeholder="ที่อยู่จัดส่ง / บ้านเลขที่ / แขวง / เขต / จังหวัด / รหัสไปรษณีย์" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px;box-sizing:border-box;resize:vertical"></textarea>
               </div>
@@ -26049,6 +26289,7 @@ async function openNewQuote() {
   calcQuoteTotal();
   await loadEmployeeOptions('qt-emp');
   loadOrderCustomerList();   // สำหรับ auto-fill ลูกค้าเดิม
+  if (typeof refreshDocContactAndAddrPickers === 'function') refreshDocContactAndAddrPickers('qt', null);
   openModal('modal-quote');
 
   // Focus and open product search dropdown like Order modal
@@ -26119,6 +26360,7 @@ async function openEditQuote(qtId) {
   await loadEmployeeOptions('qt-emp');
   const empSel=document.getElementById('qt-emp'); if(empSel) empSel.value = qt.employee_id||'';
   loadOrderCustomerList();
+  if (typeof refreshDocContactAndAddrPickers === 'function') ensureCustomersLoaded().then(() => refreshDocContactAndAddrPickers('qt'));
   openModal('modal-quote');
 }
 
@@ -28041,6 +28283,7 @@ async function duplicateQuote(qtId) {
   const empSel = document.getElementById('qt-emp');
   if (empSel) empSel.value = qt.employee_id || '';
   loadOrderCustomerList();
+  if (typeof refreshDocContactAndAddrPickers === 'function') ensureCustomersLoaded().then(() => refreshDocContactAndAddrPickers('qt'));
   openModal('modal-quote');
   toast('คัดลอกข้อมูลใบเสนอราคาเรียบร้อย กรุณาตรวจสอบและบันทึก ✓', 'info');
 }
@@ -47107,7 +47350,7 @@ function renderCustomerModal(title, c) {
       </div>
       <div class="form-group" style="grid-column:1/-1">
         <label>หมายเหตุ</label>
-        <textarea id="mc-notes" rows="2" placeholder="ข้อมูลเพิ่มเติมเกี่ยวกับลูกค้ารายนี้...">${escapeHTML(c.notes || '')}</textarea>
+        <textarea id="mc-notes" rows="2" placeholder="ข้อมูลเพิ่มเติมเกี่ยวกับลูกค้ารายนี้...">${escapeHTML(typeof parseCustomerMeta === 'function' ? parseCustomerMeta(c).cleanNotes : (c.notes || ''))}</textarea>
       </div>
     </div>
   `, `
@@ -47135,7 +47378,21 @@ async function saveCustomerData() {
     credit_limit: Number(document.getElementById('mc-credit-limit').value || 0),
     billing_address: (document.getElementById('mc-billing').value || '').trim() || null,
     shipping_address: (document.getElementById('mc-shipping').value || '').trim() || null,
-    notes: (document.getElementById('mc-notes').value || '').trim() || null,
+    notes: (() => {
+      const rawNote = (document.getElementById('mc-notes').value || '').trim();
+      if (_editingCustomerId && typeof parseCustomerMeta === 'function' && typeof serializeCustomerMeta === 'function') {
+        const existing = (_allCustomers || []).find(x => x.id === _editingCustomerId);
+        if (existing) {
+          const meta = parseCustomerMeta(existing);
+          const merged = serializeCustomerMeta(rawNote, {
+            contacts: meta.contacts.filter(ct => (ct.name || '') !== (existing.contact_person || '') || (ct.phone || '') !== (existing.phone || '')),
+            shipping_addresses: meta.shipping_addresses.filter(a => a.label !== 'ที่อยู่จัดส่งหลัก' && a.label !== 'ที่อยู่ออกบิล')
+          });
+          return merged || null;
+        }
+      }
+      return rawNote || null;
+    })(),
     updated_at: new Date().toISOString()
   };
 
