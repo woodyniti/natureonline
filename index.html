@@ -10420,19 +10420,127 @@ function fillEditCustomer(idx) {
 function searchQuoteCustomer(q) { _renderCustDropdown('qt-cust-dd', 'fillQuoteCustomer', q); }
 function fillQuoteCustomer(idx) {
   const dd = document.getElementById('qt-cust-dd');
-  _fillCustFields(dd?._matches?.[idx], {
+  const matched = dd?._matches?.[idx];
+  _fillCustFields(matched, {
     name: 'qt-cust',
     user: 'qt-username',
     ref: 'qt-ref',
     contact: 'qt-contact',
     phone: 'qt-phone',
+    email: 'qt-contact-email',
     addr: 'qt-address',
     company: 'qt-company',
     tax: 'qt-tax-id',
     branch: 'qt-branch',
     billing: 'qt-billing-address'
   });
+  const badgeEl = document.getElementById('qt-cust-code-badge');
+  if (badgeEl) {
+    const cCode = (typeof resolveCustomerCode === 'function' && matched) ? resolveCustomerCode(matched) : (matched?.code || '');
+    if (cCode) {
+      badgeEl.style.display = 'inline-flex';
+      badgeEl.innerHTML = `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${typeof miniCopyBtn === 'function' ? miniCopyBtn(cCode, 'รหัสลูกค้า') : ''}`;
+    } else {
+      badgeEl.style.display = 'none';
+      badgeEl.innerHTML = '';
+    }
+  }
   if (dd) dd.style.display = 'none';
+}
+
+async function quickSaveQuoteCustomerToDB() {
+  if (!currentShop?.id) { toast('ไม่พบข้อมูลร้านค้า', 'error'); return; }
+  const custName = (document.getElementById('qt-cust')?.value || '').trim();
+  const companyName = (document.getElementById('qt-company')?.value || '').trim();
+  const targetName = companyName || custName;
+  if (!targetName || targetName === '-' || targetName === 'ลูกค้าทั่วไป') {
+    toast('กรุณากรอกชื่อลูกค้าก่อนเพิ่มลงฐานข้อมูล', 'error');
+    document.getElementById('qt-cust')?.focus();
+    return;
+  }
+
+  const phone = (document.getElementById('qt-phone')?.value || '').trim();
+  const email = (document.getElementById('qt-contact-email')?.value || '').trim();
+  const taxId = (document.getElementById('qt-tax-id')?.value || '').trim();
+  const branchCode = (document.getElementById('qt-branch')?.value || '').trim() || '00000';
+  const addr = (document.getElementById('qt-address')?.value || '').trim();
+  const billingAddr = (document.getElementById('qt-billing-address')?.value || '').trim();
+  const channel = document.getElementById('qt-channel')?.value || 'LINE';
+  const contact = (document.getElementById('qt-contact')?.value || '').trim();
+
+  await ensureCustomersLoaded();
+  if (typeof findDuplicateCustomers === 'function') {
+    const dups = findDuplicateCustomers({
+      name: targetName,
+      tax_id: taxId,
+      phone,
+      billing_address: billingAddr || addr,
+      shipping_address: addr || billingAddr
+    }, null, _allCustomers);
+    if (dups.length) {
+      const c = dups[0].customer;
+      const summary = dups.slice(0, 3).map(({ customer: x, reasons }) =>
+        `• [${x.code || 'ไม่มีรหัส'}] ${x.name || '-'}` +
+        (x.tax_id ? ` | Tax ID: ${x.tax_id}` : '') +
+        (x.phone ? ` | โทร: ${x.phone}` : '') +
+        ` (${reasons.join(', ')})`
+      ).join('\n');
+      const useExisting = confirm(`⚠️ พบข้อมูลลูกค้านี้ในฐานข้อมูลแล้ว:\n\n${summary}\n\nกด OK เพื่อใช้รหัสลูกค้าเดิม [${c.code || '-'}] ในใบเสนอราคานี้\n(กด Cancel เพื่อยกเลิก)`);
+      if (useExisting) {
+        _fillCustFields(c, {
+          name: 'qt-cust', phone: 'qt-phone', email: 'qt-contact-email',
+          addr: 'qt-address', tax: 'qt-tax-id', branch: 'qt-branch', billing: 'qt-billing-address'
+        });
+        const badgeEl = document.getElementById('qt-cust-code-badge');
+        if (badgeEl && c.code) {
+          badgeEl.style.display = 'inline-flex';
+          badgeEl.innerHTML = `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px">🏷️ ${escapeHTML(c.code)}</span>${typeof miniCopyBtn === 'function' ? miniCopyBtn(c.code, 'รหัสลูกค้า') : ''}`;
+        }
+        toast(`เชื่อมโยงลูกค้าเดิม [${c.code || c.name}] เรียบร้อย ✓`, 'success');
+      }
+      return;
+    }
+  }
+
+  const isCompany = Boolean(companyName) || /บริษัท|บจก|หจก|ห้างหุ้นส่วน|โรงงาน|จำกัด|co\.,\s*ltd|corp|inc|ร้าน|อู่|การช่าง/i.test(targetName) || (taxId.replace(/\D+/g, '').length === 13);
+  const tier = isCompany ? 'wholesale' : 'retail';
+  const nextCode = generateNextShortCode(getCustomerCodePrefix(tier), (_allCustomers || []).map(x => x.code));
+  const nowIso = new Date().toISOString();
+  const insertData = {
+    shop_id: currentShop.id,
+    code: nextCode,
+    name: targetName,
+    customer_type: isCompany ? 'company' : 'individual',
+    customer_tier: tier,
+    mechanic_tier: 'bronze',
+    welcome_bonus_awarded: true,
+    points_balance: 50,
+    lifetime_points: 50,
+    lifetime_spend: 0,
+    tax_id: taxId || null,
+    branch_code: branchCode,
+    phone: phone || null,
+    email: email || null,
+    billing_address: billingAddr || addr || null,
+    shipping_address: addr || billingAddr || null,
+    notes: `เพิ่มจากใบเสนอราคา (${channel})${contact && contact !== targetName ? ` · ผู้ติดต่อ: ${contact}` : ''}`,
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+
+  const { data: newCust, error } = await sb.from('customers').insert(insertData).select().single();
+  if (error || !newCust) {
+    toast('บันทึกลูกค้าลงฐานข้อมูลไม่สำเร็จ: ' + (error?.message || 'เกิดข้อผิดพลาด'), 'error');
+    return;
+  }
+  if (Array.isArray(_allCustomers)) _allCustomers.push(newCust);
+  if (typeof loadOrderCustomerList === 'function') loadOrderCustomerList().catch(() => {});
+  const badgeEl = document.getElementById('qt-cust-code-badge');
+  if (badgeEl) {
+    badgeEl.style.display = 'inline-flex';
+    badgeEl.innerHTML = `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px">🏷️ ${escapeHTML(newCust.code)}</span>${typeof miniCopyBtn === 'function' ? miniCopyBtn(newCust.code, 'รหัสลูกค้า') : ''}`;
+  }
+  toast(`เพิ่มลูกค้า ${newCust.name} (${newCust.code}) ลงฐานข้อมูลแล้ว ✓`, 'success');
 }
 
 // ซ่อน dropdown เมื่อ click นอก (รองรับทุกฟอร์ม)
@@ -25367,10 +25475,14 @@ async function quotations() {
               <div>
                 <div class="sap-field-row">
                   <span class="sap-field-label">Customer</span>
-                  <div style="display:flex;gap:4px;align-items:center;position:relative;width:100%">
-                    <button type="button" class="sap-link-btn" title="เลือกลูกค้า" onclick="document.getElementById('qt-cust')?.focus()">➔</button>
-                    <input type="text" id="qt-cust" placeholder="🔍 พิมพ์รหัส (C0001) / ชื่อ / เบอร์ลูกค้า..." autocomplete="off" oninput="searchQuoteCustomer(this.value)" onfocus="searchQuoteCustomer(this.value)" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
-                    <div id="qt-cust-dd" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:999;max-height:220px;overflow-y:auto"></div>
+                  <div style="width:100%">
+                    <div style="display:flex;gap:4px;align-items:center;position:relative;width:100%">
+                      <button type="button" class="sap-link-btn" title="เลือกลูกค้า" onclick="document.getElementById('qt-cust')?.focus()">➔</button>
+                      <input type="text" id="qt-cust" placeholder="🔍 พิมพ์รหัส (C0001) / ชื่อ / เบอร์ลูกค้า..." autocomplete="off" oninput="searchQuoteCustomer(this.value)" onfocus="searchQuoteCustomer(this.value)" style="flex:1;min-width:0;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="quickSaveQuoteCustomerToDB()" title="บันทึกลูกค้านี้ลงฐานข้อมูล (สร้าง Customer Code อัตโนมัติ พร้อมตรวจซ้ำ)" style="white-space:nowrap;background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-weight:700;padding:5px 8px;font-size:11.5px">+ เพิ่มลง DB</button>
+                      <div id="qt-cust-dd" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:999;max-height:220px;overflow-y:auto"></div>
+                    </div>
+                    <div id="qt-cust-code-badge" style="display:none;align-items:center;gap:4px;margin-top:4px"></div>
                   </div>
                 </div>
                 <div class="sap-field-row">
@@ -25923,6 +26035,8 @@ async function openNewQuote() {
   set('qt-channel', 'LINE');
   set('qt-pay', 'โอนเงิน');
   ['qt-cust','qt-username','qt-ref','qt-customer-po','qt-contact','qt-phone','qt-contact-position','qt-contact-email','qt-company','qt-tax-id','qt-branch','qt-address','qt-billing-address','qt-note','qt-internal-note'].forEach(id=>set(id,''));
+  const badgeEl = document.getElementById('qt-cust-code-badge');
+  if (badgeEl) { badgeEl.style.display = 'none'; badgeEl.innerHTML = ''; }
   set('qt-bill-discount', 0);
   set('qt-bill-discount-type', 'amount');
   set('qt-shipping-fee', 0);
@@ -27141,6 +27255,20 @@ async function saveQuote(status) {
       if(iErr){toast('บันทึกรายการไม่สำเร็จ: '+iErr.message,'error');return;}
     }
     editingQuoteId = null; editingQuoteStatus = null;
+    if (typeof autoSyncCustomerFromOrder === 'function') {
+      autoSyncCustomerFromOrder({
+        customer_name: payload.customer_name,
+        company_name: companyName,
+        tax_id: taxId,
+        customer_phone: payload.customer_phone,
+        customer_email: contactEmail,
+        customer_address: payload.customer_address,
+        billing_address: billingAddress,
+        branch_code: branchCode,
+        channel: channel,
+        total_amount: 0
+      }, null).catch(() => {});
+    }
     closeModal('modal-quote');
     toast('อัพเดตใบเสนอราคาแล้ว ✓','success');
     loadQuotes();
@@ -27169,6 +27297,20 @@ async function saveQuote(status) {
       iErr = retry.error;
     }
     if(iErr){toast('สร้างใบเสนอราคาแล้ว แต่บันทึกรายการสินค้าไม่สำเร็จ: '+iErr.message,'error');return;}
+  }
+  if (typeof autoSyncCustomerFromOrder === 'function') {
+    autoSyncCustomerFromOrder({
+      customer_name: payload.customer_name,
+      company_name: companyName,
+      tax_id: taxId,
+      customer_phone: payload.customer_phone,
+      customer_email: contactEmail,
+      customer_address: payload.customer_address,
+      billing_address: billingAddress,
+      branch_code: branchCode,
+      channel: channel,
+      total_amount: 0
+    }, null).catch(() => {});
   }
   closeModal('modal-quote');
   toast('บันทึกใบเสนอราคา '+quoteNo+' ✓','success');
