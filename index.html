@@ -35687,85 +35687,27 @@ function printProductLabels10x15(meta, items, popup) {
   const valid = (items || []).filter(it => it && String(it.name || '').trim() && Number(it.qty) > 0);
   if (!valid.length) { popup.close(); toast('ไม่มีรายการสินค้าสำหรับพิมพ์ฉลาก', 'error'); return; }
 
-  const labelsPerSheet = 4;
-  const totalSheets = Math.ceil(valid.length / labelsPerSheet);
-  const refTitle = escapeHTML(meta.reference || meta.doc_no || 'รับเข้าสต็อก');
-  const dateStr = escapeHTML(meta.date || '');
-  const supName = escapeHTML(meta.supplier_name || '');
-
-  const sheets = Array.from({ length: totalSheets }, (_, sheetIdx) => {
-    const chunk = valid.slice(sheetIdx * labelsPerSheet, (sheetIdx + 1) * labelsPerSheet);
-    const cards = [];
-
-    for (let i = 0; i < labelsPerSheet; i++) {
-      const it = chunk[i];
-      if (it) {
-        const itemIdx = sheetIdx * labelsPerSheet + i + 1;
-        const cleanName = escapeHTML(String(it.name || '-').replace(/\[SO:[^\]]*\]/gi, '').trim());
-        const skuText = (it.sku && it.sku !== '-') ? escapeHTML(it.sku) : '';
-        const partText = it.part_no ? escapeHTML(it.part_no) : '';
-        const soText = it.so_ref ? escapeHTML(it.so_ref) : '';
-        const extraNote = it.note ? escapeHTML(it.note) : '';
-        const qtyVal = Number(it.qty || 1);
-
-        cards.push(`
-          <div class="label-card-10x15">
-            <div class="stk-top">
-              <div class="stk-ref-col">
-                <div class="stk-doc-title">
-                  <span class="stk-badge">GR</span>
-                  <strong>${refTitle}</strong>
-                  ${dateStr ? `<span class="stk-date">(${dateStr})</span>` : ''}
-                </div>
-                ${supName ? `<div class="stk-sub-meta">${supName}</div>` : ''}
-              </div>
-              <div class="stk-brand">SEALTHAI.COM</div>
-            </div>
-            <table class="stk-table">
-              <thead>
-                <tr>
-                  <th class="th-qty">QTY</th>
-                  <th class="th-desc">DESCRIPTION / รายการสินค้า</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="td-qty">
-                    <div class="qty-num">${qtyVal}</div>
-                    <div class="qty-unit">ชิ้น / PCS</div>
-                  </td>
-                  <td class="td-desc">
-                    <div class="desc-name">${cleanName}</div>
-                    <div class="desc-meta">
-                      ${skuText ? `<span class="tag-sku">[${skuText}]</span>` : ''}
-                      ${partText ? `<span class="tag-part">#${partText}</span>` : ''}
-                      ${soText ? `<span class="tag-so">SO: ${soText}</span>` : ''}
-                    </div>
-                    ${extraNote ? `<div class="desc-note">${extraNote}</div>` : ''}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <div class="stk-bot">
-              <span>SEALTHAI.COM · สินค้ารับเข้าสต็อก (${itemIdx}/${valid.length})</span>
-              <span>Line: @sealthai · Tel: 02-592-9400</span>
-            </div>
-          </div>
-        `);
-      } else {
-        cards.push('<div class="label-card-10x15 stk-empty"><div class="empty-text">SEALTHAI · พื้นที่ว่าง</div></div>');
-      }
-    }
-
-    return `
-      <div class="sheet-10x15">
-        ${cards.join('\n')}
-      </div>
-    `;
-  }).join('\n');
+  const refTitle = String(meta.reference || meta.doc_no || 'รับเข้าสต็อก');
+  const dateStr = String(meta.date || '');
+  const supName = String(meta.supplier_name || '');
+  const initialJson = JSON.stringify({
+    refTitle,
+    dateStr,
+    supName,
+    baseItems: valid.map(it => ({
+      name: String(it.name || '-').replace(/\[SO:[^\]]*\]/gi, '').trim(),
+      sku: (it.sku && it.sku !== '-') ? String(it.sku) : '',
+      part_no: String(it.part_no || ''),
+      qty: Number(it.qty || 1),
+      note: String(it.note || ''),
+      so_ref: String(it.so_ref || ''),
+      copies: 1,
+      splitQty: false
+    }))
+  }).replace(/</g, '\\u003c');
 
   popup.document.open();
-  popup.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ฉลากสินค้า 10x15 cm - ${refTitle}</title>
+  popup.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ฉลากสินค้า 10x15 cm - ${escapeHTML(refTitle)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
     @page { size:100mm 150mm; margin:0; }
@@ -35799,16 +35741,26 @@ function printProductLabels10x15(meta, items, popup) {
     .tag-so { background:#ecfdf5; color:#047857; padding:0.5px 3px; border-radius:2px; font-weight:700; }
     .desc-note { font-size:8px; color:#6b7280; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:68mm; margin-top:1px; }
     .stk-bot { display:flex; justify-content:space-between; align-items:center; font-size:7.5px; color:#4b5563; font-weight:600; border-top:0.5px solid #e5e7eb; padding-top:1px; margin-top:1px; }
-    .print-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; background:#eff6ff; border-bottom:2px solid #bfdbfe; font-size:13px; width:100%; }
+    .print-toolbar { display:flex; flex-direction:column; gap:8px; padding:10px 14px; background:#eff6ff; border-bottom:2px solid #bfdbfe; font-size:13px; width:100%; }
+    .tb-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
     .tb-info { display:flex; flex-direction:column; gap:2px; }
     .tb-info strong { font-size:14px; color:#1e40af; }
     .tb-info span { font-size:12px; color:#4b5563; }
-    .tb-actions { display:flex; gap:8px; }
+    .tb-actions { display:flex; gap:6px; flex-wrap:wrap; }
+    .tb-presets { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .btn-preset { border:1px solid #93c5fd; border-radius:5px; padding:4px 9px; background:#fff; color:#1d4ed8; font-weight:700; cursor:pointer; font-size:11.5px; }
+    .btn-preset:hover { background:#dbeafe; }
+    .tb-items { display:flex; flex-direction:column; gap:4px; max-height:140px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; }
+    .tb-item-row { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11.5px; border-bottom:1px solid #f1f5f9; padding-bottom:4px; }
+    .tb-item-row:last-child { border-bottom:0; padding-bottom:0; }
+    .tb-item-name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+    .tb-item-ctrl { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+    .tb-item-ctrl input[type="number"] { width:54px; padding:2px 4px; border:1px solid #94a3b8; border-radius:4px; text-align:right; font-weight:700; font-size:12px; }
     .btn-print { border:0; border-radius:6px; padding:7px 14px; background:#ea580c; color:#fff; font-weight:700; cursor:pointer; font-size:12.5px; }
     .btn-close { border:0; border-radius:6px; padding:7px 12px; background:#475569; color:#fff; font-weight:600; cursor:pointer; font-size:12.5px; }
     @media screen {
       body { background:#f1f5f9; padding:15px 0; display:flex; flex-direction:column; align-items:center; }
-      .print-toolbar { max-width:450px; margin-bottom:12px; border-radius:8px; border:1px solid #bfdbfe; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+      .print-toolbar { max-width:520px; margin-bottom:12px; border-radius:8px; border:1px solid #bfdbfe; box-shadow:0 2px 8px rgba(0,0,0,0.06); }
       .sheet-10x15 { box-shadow:0 4px 14px rgba(0,0,0,0.12); margin-bottom:15px; border-radius:2px; }
     }
     @media print {
@@ -35819,22 +35771,141 @@ function printProductLabels10x15(meta, items, popup) {
     }
   </style></head><body>
     <div class="print-toolbar">
-      <div class="tb-info">
-        <strong>🏷️ ฉลากสินค้าขนาด 10x15 cm (4 รายการ/แผ่น)</strong>
-        <span>เอกสาร: ${refTitle} · ทั้งหมด ${valid.length} รายการ (${totalSheets} แผ่น)</span>
+      <div class="tb-top">
+        <div class="tb-info">
+          <strong>🏷️ ฉลากสินค้าขนาด 10x15 cm (4 ดวง/แผ่น)</strong>
+          <span id="tb-summary"></span>
+        </div>
+        <div class="tb-actions">
+          <button type="button" class="btn-print" onclick="window.print()">🖨️ พิมพ์</button>
+          <button type="button" class="btn-close" onclick="window.close()">ปิด</button>
+        </div>
       </div>
-      <div class="tb-actions">
-        <button type="button" class="btn-print" onclick="window.print()">🖨️ พิมพ์</button>
-        <button type="button" class="btn-close" onclick="window.close()">ปิด</button>
+      <div class="tb-presets">
+        <span style="font-size:11.5px;font-weight:700;color:#1e3a8a">พิมพ์เต็มแผ่น:</span>
+        <button type="button" class="btn-preset" onclick="fillFullSheet(true)">🧩 พิมพ์ 4 ช่อง/แผ่น (แบ่งจำนวนเท่าๆ กัน)</button>
+        <button type="button" class="btn-preset" onclick="fillFullSheet(false)">📋 พิมพ์ซ้ำ 4 ช่อง/แผ่น (QTY เดิม)</button>
+        <button type="button" class="btn-preset" onclick="resetSingleCopy()">↺ 1 ดวง/รายการ</button>
       </div>
+      <div class="tb-items" id="tb-items"></div>
     </div>
-    ${sheets}
+    <div id="sheets-root"></div>
+    <script>
+      const DATA = ${initialJson};
+      function esc(s) {
+        return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+      function setCopies(idx, val) {
+        DATA.baseItems[idx].copies = Math.max(1, Math.min(200, Math.round(Number(val) || 1)));
+        renderSheets();
+      }
+      function setSplit(idx, checked) {
+        DATA.baseItems[idx].splitQty = Boolean(checked);
+        renderSheets();
+      }
+      function fillFullSheet(split) {
+        const n = DATA.baseItems.length;
+        DATA.baseItems.forEach((it, idx) => {
+          it.copies = (n === 1) ? 4 : (n < 4 ? (idx === 0 ? 4 - (n - 1) * Math.floor(4 / n) : Math.floor(4 / n)) : 1);
+          it.splitQty = Boolean(split);
+        });
+        renderControls();
+        renderSheets();
+      }
+      function resetSingleCopy() {
+        DATA.baseItems.forEach(it => { it.copies = 1; it.splitQty = false; });
+        renderControls();
+        renderSheets();
+      }
+      function renderControls() {
+        const box = document.getElementById('tb-items');
+        if (!box) return;
+        box.innerHTML = DATA.baseItems.map((it, idx) =>
+          '<div class="tb-item-row">' +
+            '<div class="tb-item-name" title="' + esc(it.name) + '">' + (idx+1) + '. ' + esc(it.name) + ' <span style="color:#64748b">(รวม ' + it.qty + ')</span></div>' +
+            '<div class="tb-item-ctrl">' +
+              '<label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;cursor:pointer" title="หารจำนวนรวมตามจำนวนดวง"><input type="checkbox" ' + (it.splitQty ? 'checked' : '') + ' onchange="setSplit(' + idx + ',this.checked)"> แบ่งจำนวน</label>' +
+              '<span>จำนวนดวง:</span>' +
+              '<input type="number" min="1" max="200" step="1" value="' + it.copies + '" oninput="setCopies(' + idx + ',this.value)">' +
+            '</div>' +
+          '</div>'
+        ).join('');
+      }
+      function expandLabels() {
+        const expanded = [];
+        DATA.baseItems.forEach(it => {
+          const copies = Math.max(1, Math.round(Number(it.copies) || 1));
+          const totalQty = Number(it.qty || 1);
+          if (it.splitQty && copies > 1) {
+            const base = Math.floor(totalQty / copies);
+            const rem = totalQty - base * copies;
+            for (let c = 0; c < copies; c++) {
+              const q = base + (c < rem ? 1 : 0);
+              expanded.push({ ...it, qty: q > 0 ? q : totalQty });
+            }
+          } else {
+            for (let c = 0; c < copies; c++) expanded.push({ ...it });
+          }
+        });
+        return expanded;
+      }
+      function renderSheets() {
+        const valid = expandLabels();
+        const labelsPerSheet = 4;
+        const totalSheets = Math.max(1, Math.ceil(valid.length / labelsPerSheet));
+        const sumEl = document.getElementById('tb-summary');
+        if (sumEl) sumEl.textContent = 'เอกสาร: ' + DATA.refTitle + ' · ทั้งหมด ' + valid.length + ' ดวง (' + totalSheets + ' แผ่น)';
+
+        const sheetsHtml = Array.from({ length: totalSheets }, (_, sheetIdx) => {
+          const chunk = valid.slice(sheetIdx * labelsPerSheet, (sheetIdx + 1) * labelsPerSheet);
+          const cards = [];
+          for (let i = 0; i < labelsPerSheet; i++) {
+            const it = chunk[i];
+            if (it) {
+              const itemIdx = sheetIdx * labelsPerSheet + i + 1;
+              cards.push(
+                '<div class="label-card-10x15">' +
+                  '<div class="stk-top">' +
+                    '<div class="stk-ref-col">' +
+                      '<div class="stk-doc-title"><span class="stk-badge">GR</span><strong>' + esc(DATA.refTitle) + '</strong>' + (DATA.dateStr ? '<span class="stk-date">(' + esc(DATA.dateStr) + ')</span>' : '') + '</div>' +
+                      (DATA.supName ? '<div class="stk-sub-meta">' + esc(DATA.supName) + '</div>' : '') +
+                    '</div>' +
+                    '<div class="stk-brand">SEALTHAI.COM</div>' +
+                  '</div>' +
+                  '<table class="stk-table">' +
+                    '<thead><tr><th class="th-qty">QTY</th><th class="th-desc">DESCRIPTION / รายการสินค้า</th></tr></thead>' +
+                    '<tbody><tr>' +
+                      '<td class="td-qty"><div class="qty-num">' + Number(it.qty || 1) + '</div><div class="qty-unit">ชิ้น / PCS</div></td>' +
+                      '<td class="td-desc"><div class="desc-name">' + esc(it.name) + '</div>' +
+                        '<div class="desc-meta">' +
+                          (it.sku ? '<span class="tag-sku">[' + esc(it.sku) + ']</span>' : '') +
+                          (it.part_no ? '<span class="tag-part">#' + esc(it.part_no) + '</span>' : '') +
+                          (it.so_ref ? '<span class="tag-so">SO: ' + esc(it.so_ref) + '</span>' : '') +
+                        '</div>' +
+                        (it.note ? '<div class="desc-note">' + esc(it.note) + '</div>' : '') +
+                      '</td>' +
+                    '</tr></tbody>' +
+                  '</table>' +
+                  '<div class="stk-bot"><span>SEALTHAI.COM · สินค้ารับเข้าสต็อก (' + itemIdx + '/' + valid.length + ')</span><span>Line: @sealthai · Tel: 02-592-9400</span></div>' +
+                '</div>'
+              );
+            } else {
+              cards.push('<div class="label-card-10x15 stk-empty"><div class="empty-text">SEALTHAI · พื้นที่ว่าง</div></div>');
+            }
+          }
+          return '<div class="sheet-10x15">' + cards.join('') + '</div>';
+        }).join('');
+        document.getElementById('sheets-root').innerHTML = sheetsHtml;
+      }
+      renderControls();
+      renderSheets();
+    <\/script>
   </body></html>`);
   popup.document.close();
   popup.focus();
-  setTimeout(() => {
-    if (!popup.closed) popup.print();
-  }, 400);
+  if (valid.length >= 4) {
+    setTimeout(() => { if (!popup.closed) popup.print(); }, 400);
+  }
 }
 
 function printPendingStockLabels10x15() {
