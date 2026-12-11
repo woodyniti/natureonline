@@ -43026,13 +43026,15 @@ async function printStickers(orderId) {
 
     return (
       '<div class="sticker-card">' +
-        '<div class="stk-header-row">' +
-          '<div class="stk-meta-left">' +
-            (soText ? '<div class="stk-so-text">' + soText + '</div>' : '') +
-            '<span class="stk-line-no">แถว ' + it.order_line_no + '</span>' +
-            subTextHtml +
+        '<div class="stk-header-wrap">' +
+          '<div class="stk-header-row">' +
+            '<div class="stk-meta-left">' +
+              (soText ? '<span class="stk-so-text">' + soText + '</span>' : '') +
+              '<span class="stk-line-no">แถว ' + it.order_line_no + '</span>' +
+            '</div>' +
+            '<span class="stk-brand-text">SEALTHAI.COM</span>' +
           '</div>' +
-          '<span class="stk-brand-text">SEALTHAI.COM</span>' +
+          subTextHtml +
         '</div>' +
         '<table class="stk-table">' +
           '<thead>' +
@@ -43107,10 +43109,11 @@ async function printStickers(orderId) {
     '.sticker-page-single:last-child { page-break-after:auto; }',
     '.sticker-page-single .sticker-card { width:100%; height:100%; border:none; padding:0; display:flex; flex-direction:column; justify-content:space-between; }',
     // Sticker internals
-    '.stk-header-row { display:flex; justify-content:space-between; align-items:flex-start; font-size:11px; line-height:1.15; margin-bottom:1mm; }',
-    '.stk-meta-left { display:flex; flex-direction:column; gap:1px; max-width:68mm; overflow:hidden; }',
+    '.stk-header-wrap { display:flex; flex-direction:column; gap:1.5px; margin-bottom:1mm; }',
+    '.stk-header-row { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; line-height:1.15; }',
+    '.stk-meta-left { display:flex; align-items:center; gap:5px; flex-wrap:wrap; min-width:0; }',
     '.stk-so-text { font-weight:700; font-size:11px; color:#000; line-height:1.1; }',
-    '.stk-sub-text { font-size:9px; font-weight:600; color:#333; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+    '.stk-sub-text { font-size:9px; font-weight:600; color:#222; line-height:1.15; white-space:normal; word-break:break-word; overflow-wrap:anywhere; }',
     '.stk-line-no { align-self:flex-start; font-weight:800; font-size:11px; color:#000; border:1px solid #000; border-radius:3px; padding:1px 4px; white-space:nowrap; }',
     '.stk-brand-text { font-weight:800; font-size:12px; color:#000; letter-spacing:0.5px; text-align:right; margin-left:auto; white-space:nowrap; padding-top:1px; }',
     '.stk-table { width:100%; border-collapse:collapse; border:1.5px solid #000; }',
