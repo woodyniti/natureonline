@@ -1450,6 +1450,74 @@ tbody td:first-child { color: var(--text); }
   .user-info { padding: 6px 8px; }
   .shop-name { font-size: 12px; }
   .user-email { font-size: 10px; }
+
+  /* ── Comprehensive Mobile Fit & Touch UX across all pages & modals ── */
+  html, body, .app-shell, .main, .page-content { max-width:100vw !important; overflow-x:hidden !important; }
+  .table-wrap { width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; display:block; }
+  .dash-grid-2 { grid-template-columns:1fr !important; gap:12px !important; }
+  .sidebar .nav-item { min-height:44px; padding:10px 14px; font-size:14px; }
+  .mob-nav-item { min-width:0; font-size:10px; }
+  .topbar-actions { max-width:56vw; gap:5px; }
+  .topbar-actions .btn { min-height:36px; padding:6px 10px; white-space:nowrap; flex-shrink:0; }
+
+  /* Modals fit 100% mobile screen cleanly */
+  .modal-overlay .modal,
+  .modal-overlay .modal.sap-modal-large,
+  #modal-order .modal,
+  #modal-order-detail .modal,
+  #modal-quote .modal,
+  #modal-quote-detail .modal,
+  #modal-po-detail .modal,
+  #modal-stock .modal,
+  #modal-ap-detail .modal,
+  #modal-ar-detail .modal {
+    width:100vw !important;
+    max-width:100vw !important;
+    margin:0 !important;
+    padding:14px 12px !important;
+    border-radius:16px 16px 0 0 !important;
+    max-height:92dvh !important;
+  }
+  .modal-close { width:36px !important; height:36px !important; font-size:18px !important; }
+
+  /* SAP tabs, panels, and multi-column grids stack cleanly on mobile */
+  .sap-tabs { display:flex; overflow-x:auto; flex-wrap:nowrap !important; scrollbar-width:none; -webkit-overflow-scrolling:touch; gap:4px; }
+  .sap-tabs::-webkit-scrollbar { display:none; }
+  .sap-tab { flex:0 0 auto; white-space:nowrap; padding:8px 12px !important; font-size:12.5px !important; }
+  .sap-field-row { grid-template-columns:1fr !important; gap:4px !important; margin-bottom:8px !important; }
+  .sap-field-label { font-size:11.5px !important; font-weight:700 !important; }
+  .sap-tab-pane > div[style*="grid-template-columns"],
+  .sap-panel [style*="grid-template-columns:1fr 1fr"],
+  .sap-panel [style*="grid-template-columns: 1fr 1fr"],
+  .modal [style*="grid-template-columns:1fr 1fr 1fr"],
+  .modal [style*="grid-template-columns: 1fr 1fr 1fr"],
+  .modal [style*="grid-template-columns:1fr 1fr 1fr 100px"] {
+    grid-template-columns:1fr !important;
+    gap:8px !important;
+  }
+  .sap-footer { flex-direction:column-reverse !important; align-items:stretch !important; gap:10px !important; }
+  .sap-footer > div:first-child { display:flex; flex-wrap:wrap; gap:6px; }
+  .sap-footer .btn { flex:1 1 130px; min-height:42px; justify-content:center; }
+
+  /* Autocomplete dropdowns never overflow mobile screen */
+  .prod-autocomplete-dropdown, #o-cust-dd, #ed-cust-dd, #qt-cust-dd {
+    min-width:0 !important;
+    max-width:calc(100vw - 16px) !important;
+    width:calc(100vw - 16px) !important;
+    left:8px !important;
+    right:8px !important;
+    max-height:55vh !important;
+  }
+
+  /* Prevent iOS zoom & improve tap targets */
+  .modal input:not([type="checkbox"]):not([type="radio"]),
+  .modal select,
+  .modal textarea,
+  .filter-bar input,
+  .filter-bar select {
+    font-size:16px !important;
+    min-height:38px;
+  }
 }
 
 @media (max-width:1100px) {
