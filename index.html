@@ -28520,37 +28520,42 @@ async function printQuote(qtId, showDiscount=true, showSignature=true, docCopyTy
       bp.push('<td style="text-align:right;font-weight:600">'+fmt(net)+'</td></tr>');
     });
     if (layoutType === 'showcase') {
-      let targetIdx = 0;
-      let targetItem = (items||[])[0];
-      let pList = meta.item_photos?.[0] || meta.item_photos?.[targetItem?.id] || [];
-      if (!pList.length) {
-        for (let idx = 0; idx < (items||[]).length; idx++) {
-          const cand = meta.item_photos?.[idx] || meta.item_photos?.[items[idx]?.id] || [];
-          if (cand && cand.length && cand.some(p => p && p.url)) {
-            targetIdx = idx;
-            targetItem = items[idx];
-            pList = cand;
-            break;
+      const allCards = [];
+      const itemsWithPhotos = new Set();
+
+      (items || []).forEach((it, idx) => {
+        const rawList = meta.item_photos?.[idx] || meta.item_photos?.[it?.id] || [];
+        let itemPhotos = (Array.isArray(rawList) ? rawList : []).filter(p => p && p.url && String(p.url).trim());
+        if (!itemPhotos.length && it) {
+          const pMatched = prods.find(p => String(p.id) === String(it.product_id));
+          const pImg = pMatched ? getProductImageUrl(pMatched) : '';
+          if (pImg) {
+            itemPhotos = [{
+              url: pImg,
+              title: 'รูปประกอบสินค้า: ' + (it.product_name || pMatched.name || ''),
+              desc: pMatched.description || (pMatched.brand ? 'แบรนด์: ' + pMatched.brand : '')
+            }];
           }
         }
-      }
-      let photos = (pList||[]).filter(p => p && p.url && String(p.url).trim());
-      if (!photos.length && targetItem) {
-        const pMatched = prods.find(p => String(p.id) === String(targetItem.product_id));
-        const pImg = pMatched ? getProductImageUrl(pMatched) : '';
-        if (pImg) {
-          photos.push({
-            url: pImg,
-            title: 'รูปประกอบสินค้า: ' + (targetItem.product_name || pMatched.name || ''),
-            desc: pMatched.description || (pMatched.brand ? 'แบรนด์: ' + pMatched.brand : '')
+        if (itemPhotos.length) {
+          itemsWithPhotos.add(idx);
+          itemPhotos.slice(0, 2).forEach((ph, pIdx) => {
+            allCards.push({
+              type: 'photo',
+              itemIdx: idx,
+              itemName: it?.product_name || '',
+              url: ph.url,
+              title: ph.title ? ph.title.replace(/รูป(?:สินค้าจริง|จริงสินค้า)/g, 'รูปประกอบสินค้า') : ('รูปที่ ' + (pIdx + 1) + ': รายละเอียดสินค้า'),
+              desc: ph.desc || ''
+            });
           });
         }
-      }
+      });
 
       // Check gift item
       let giftItem = null;
       (items||[]).forEach((it, idx) => {
-        if (idx !== targetIdx && !giftItem) {
+        if (!itemsWithPhotos.has(idx) && !giftItem) {
           const isGift = /(แถม|ฟรี|free|gift)/i.test(it.product_name || '') ||
                          (it.discount > 0 && it.discount === it.sell_price) ||
                          (it.discount_type === 'percent' && Number(it.discount) === 100);
@@ -28563,59 +28568,56 @@ async function printQuote(qtId, showDiscount=true, showSignature=true, docCopyTy
           }
         }
       });
+      if (giftItem) {
+        allCards.push({ type: 'gift', giftItem });
+      }
 
       const colSpan = showDiscount ? 6 : 5;
-      const itemNameDisp = targetItem ? escapeHTML(targetItem.product_name || '') : '';
-      
+      let headerSuffix = '';
+      if (itemsWithPhotos.size === 1) {
+        const onlyIdx = [...itemsWithPhotos][0];
+        const onlyName = escapeHTML((items || [])[onlyIdx]?.product_name || '');
+        headerSuffix = ' (รายการที่ ' + (onlyIdx + 1) + ': ' + onlyName + ')';
+      } else if (itemsWithPhotos.size > 1) {
+        headerSuffix = ' (แสดง ' + itemsWithPhotos.size + ' รายการ · ' + allCards.length + ' รูป)';
+      }
+
       bp.push('<tr class="gallery-row"><td colspan="' + colSpan + '">');
       bp.push('<div class="gallery-container">');
       bp.push('<div class="gallery-header">');
-      bp.push('<div class="gallery-title">📷 ภาพประกอบสินค้า ' + (targetItem ? '(รายการที่ ' + (targetIdx+1) + ': ' + itemNameDisp + ')' : '') + '</div>');
+      bp.push('<div class="gallery-title">📷 ภาพประกอบสินค้า' + headerSuffix + '</div>');
       bp.push('<div class="gallery-sub">แนบรูปภาพสินค้าและสเปกประกอบการพิจารณา</div>');
       bp.push('</div>');
 
-      if (photos.length >= 2) {
-        bp.push('<div class="gallery-cards" style="grid-template-columns:1fr 1fr">');
-        photos.slice(0, 2).forEach((ph, pIdx) => {
-          bp.push('<div class="photo-card">');
-          bp.push('<div class="photo-display"><img src="' + escapeHTML(ph.url) + '" alt="' + escapeHTML(ph.title||'รูปสินค้า') + '" onerror="this.alt=\'โหลดรูปไม่สำเร็จ\'"></div>');
-          const cleanTitle = ph.title ? escapeHTML(ph.title.replace(/รูป(?:สินค้าจริง|จริงสินค้า)/g, 'รูปประกอบสินค้า')) : ('รูปที่ ' + (pIdx+1) + ': รายละเอียดสินค้า');
-          bp.push('<div class="photo-title">' + cleanTitle + '</div>');
-          if (ph.desc) bp.push('<div class="photo-desc">' + escapeHTML(ph.desc) + '</div>');
-          bp.push('</div>');
+      if (allCards.length > 0) {
+        const cols = allCards.length === 1 ? 1 : (allCards.length === 3 ? 3 : 2);
+        const imgHeightStyle = allCards.length >= 3 ? ' style="height:105px"' : '';
+        bp.push('<div class="gallery-cards" style="grid-template-columns:repeat(' + cols + ', 1fr)">');
+        allCards.forEach(card => {
+          if (card.type === 'gift') {
+            const gi = card.giftItem;
+            bp.push('<div class="gift-card">');
+            bp.push('<div class="gift-badge">🎁 แถมฟรี! 100%</div>');
+            if (gi.img) {
+              bp.push('<div class="photo-display"' + imgHeightStyle + '><img src="' + escapeHTML(gi.img) + '" alt="ของแถม" onerror="this.alt=\'รูปของแถม\'"></div>');
+            } else {
+              bp.push('<div class="photo-display" style="font-size:38px">🎁</div>');
+            }
+            bp.push('<div class="photo-title" style="color:#b45309">' + escapeHTML(gi.item.product_name) + '</div>');
+            bp.push('<div class="photo-desc">สิทธิพิเศษสำหรับคำสั่งซื้อตามใบเสนอราคานี้</div>');
+            bp.push('</div>');
+          } else {
+            bp.push('<div class="photo-card">');
+            if (itemsWithPhotos.size > 1) {
+              bp.push('<div style="font-size:9.5px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 6px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">รายการที่ ' + (card.itemIdx + 1) + ': ' + escapeHTML(card.itemName) + '</div>');
+            }
+            bp.push('<div class="photo-display"' + imgHeightStyle + '><img src="' + escapeHTML(card.url) + '" alt="' + escapeHTML(card.title||'รูปสินค้า') + '" onerror="this.alt=\'โหลดรูปไม่สำเร็จ\'"></div>');
+            bp.push('<div class="photo-title">' + escapeHTML(card.title) + '</div>');
+            if (card.desc) bp.push('<div class="photo-desc">' + escapeHTML(card.desc) + '</div>');
+            bp.push('</div>');
+          }
         });
         bp.push('</div>');
-      } else if (photos.length === 1 && giftItem) {
-        bp.push('<div class="gallery-cards" style="grid-template-columns:1fr 1fr">');
-        const ph = photos[0];
-        bp.push('<div class="photo-card">');
-        bp.push('<div class="photo-display"><img src="' + escapeHTML(ph.url) + '" alt="' + escapeHTML(ph.title||'รูปสินค้า') + '" onerror="this.alt=\'โหลดรูปไม่สำเร็จ\'"></div>');
-        const cleanTitle = escapeHTML((ph.title || 'รูปประกอบสินค้า').replace(/รูป(?:สินค้าจริง|จริงสินค้า)/g, 'รูปประกอบสินค้า'));
-        bp.push('<div class="photo-title">' + cleanTitle + '</div>');
-        if (ph.desc) bp.push('<div class="photo-desc">' + escapeHTML(ph.desc) + '</div>');
-        bp.push('</div>');
-
-        // Gift Card
-        bp.push('<div class="gift-card">');
-        bp.push('<div class="gift-badge">🎁 แถมฟรี! 100%</div>');
-        if (giftItem.img) {
-          bp.push('<div class="photo-display"><img src="' + escapeHTML(giftItem.img) + '" alt="ของแถม" onerror="this.alt=\'รูปของแถม\'"></div>');
-        } else {
-          bp.push('<div class="photo-display" style="font-size:38px">🎁</div>');
-        }
-        bp.push('<div class="photo-title" style="color:#b45309">' + escapeHTML(giftItem.item.product_name) + '</div>');
-        bp.push('<div class="photo-desc">สิทธิพิเศษสำหรับคำสั่งซื้อตามใบเสนอราคานี้</div>');
-        bp.push('</div>');
-        bp.push('</div>');
-      } else if (photos.length === 1) {
-        const ph = photos[0];
-        bp.push('<div class="gallery-cards" style="grid-template-columns:1fr">');
-        bp.push('<div class="photo-card">');
-        bp.push('<div class="photo-display"><img src="' + escapeHTML(ph.url) + '" alt="' + escapeHTML(ph.title||'รูปสินค้า') + '" onerror="this.alt=\'โหลดรูปไม่สำเร็จ\'"></div>');
-        const cleanTitle = escapeHTML((ph.title || 'รูปประกอบสินค้า').replace(/รูป(?:สินค้าจริง|จริงสินค้า)/g, 'รูปประกอบสินค้า'));
-        bp.push('<div class="photo-title">' + cleanTitle + '</div>');
-        if (ph.desc) bp.push('<div class="photo-desc">' + escapeHTML(ph.desc) + '</div>');
-        bp.push('</div></div>');
       } else {
         bp.push('<div style="text-align:center;padding:16px;background:#fff;border:1px dashed #cbd5e1;border-radius:6px;color:#64748b;font-size:11.5px">');
         bp.push('<div>📷 ยังไม่ได้แนบรูปประกอบสินค้าสำหรับใบเสนอราคานี้</div>');
