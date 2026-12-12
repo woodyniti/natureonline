@@ -1189,9 +1189,9 @@ tbody td:first-child { color: var(--text); }
   .sidebar-overlay.open { display: block; }
   .main { margin-left: 0; }
   .hamburger { display: block; }
-  .topbar { padding: 0 14px; height: 52px; }
-  .topbar > .flex-center { min-width:0;flex:1; }
-  .topbar-title { min-width:0;max-width:42vw;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+  .topbar { padding: 8px 12px; height: auto; min-height: 52px; flex-wrap: wrap; gap: 6px; }
+  .topbar > .flex-center { min-width:0;flex:1 1 auto; }
+  .topbar-title { min-width:0;max-width:none;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
   .page-content { padding: 12px; }
 
   /* ── Responsive foundation: ทุกหน้า ── */
@@ -1301,7 +1301,9 @@ tbody td:first-child { color: var(--text); }
   .btn { padding: 9px 14px; font-size: 13px; }
   .btn-sm { padding: 6px 10px; font-size: 12px; }
   .topbar-actions .btn { padding: 7px 12px; font-size: 12px; }
-  .topbar-actions { gap:6px;flex-wrap:nowrap;overflow-x:auto;max-width:48vw;scrollbar-width:none; }
+  .topbar-actions { flex: 1 1 100%; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px; overflow-x: visible; padding-bottom: 2px; }
+  .topbar-actions > div { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .topbar-actions .btn { min-height: 36px; padding: 6px 10px; white-space: nowrap; flex-shrink: 0; font-size: 12px; }
   .topbar-actions::-webkit-scrollbar { display:none; }
   #pwa-install-btn { flex:0 0 36px;width:36px;max-width:36px;overflow:hidden;padding:7px;font-size:0;justify-content:center;white-space:nowrap; }
   #pwa-install-btn::before { content:'📲';font-size:16px; }
@@ -1457,7 +1459,7 @@ tbody td:first-child { color: var(--text); }
   .dash-grid-2 { grid-template-columns:1fr !important; gap:12px !important; }
   .sidebar .nav-item { min-height:44px; padding:10px 14px; font-size:14px; }
   .mob-nav-item { min-width:0; font-size:10px; }
-  .topbar-actions { max-width:56vw; gap:5px; }
+  .topbar-actions { max-width:100%; gap:6px; }
   .topbar-actions .btn { min-height:36px; padding:6px 10px; white-space:nowrap; flex-shrink:0; }
 
   /* Modals fit 100% mobile screen cleanly */
@@ -1545,9 +1547,9 @@ tbody td:first-child { color: var(--text); }
   .modal { padding: 16px 14px; }
   #finance-page .finance-money-grid { grid-template-columns:1fr 1fr; }
   #finance-page .finance-money-cell:last-child:nth-child(odd) { grid-column:1 / -1; }
-  .topbar { padding:0 10px;gap:6px; }
-  .topbar-title { max-width:34vw;font-size:14px; }
-  .topbar-actions { max-width:43vw; }
+  .topbar { padding:8px 10px;gap:6px; }
+  .topbar-title { max-width:none;font-size:14px; }
+  .topbar-actions { max-width:100%; }
   .stat-card { padding:11px 10px; }
   .filter-bar > .btn { flex:1 1 auto; }
 }
@@ -8440,7 +8442,7 @@ function drillMonthlyDay(date) {
 let _ordPendingOnly = false;
 async function orders() {
   _ordPendingOnly = false;
-  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary btn-sm" id="btn-batch-ar" onclick="batchConvertSOtoAR()" title="เลือกหลายออเดอร์แล้วออกบิล AR Invoice พร้อมกัน">📄 สร้าง AR เป็นชุด (<span id="so-sel-count">0</span>)</button> <button class="btn btn-secondary btn-sm" id="btn-batch-po" onclick="openBatchSOtoPOModal()" title="เลือกรายการสินค้าจากหลายออเดอร์ไปทำใบสั่งซื้อ (PO)" style="background:#f0fdf4;border-color:#16a34a;color:#15803d;font-weight:700">🛒 สร้าง PO จากออเดอร์ (<span id="so-po-sel-count">0</span>)</button> <button class="btn btn-secondary btn-sm" onclick="openMarketplaceSaleAdjust()" title="เทียบยอดขาย Order กับ Shopee/Lazada แล้วเลือกปรับบางออเดอร์หรือทั้งหมด">⚖️ ปรับยอดตาม Marketplace</button> <button class="btn btn-secondary btn-sm" id="btn-scan-cost" onclick="scanOrderCostAnomalies()" title="สแกนออเดอร์ที่ต้นทุน/ชิ้น สูงกว่าต้นทุนเฉลี่ยปัจจุบันเกิน 1.5 เท่า">🔎 ตรวจต้นทุนผิดปกติ</button> <button class="btn btn-secondary btn-sm" id="btn-backfill-costs" onclick="backfillAllOrderCosts()" title="เติมต้นทุนย้อนหลังให้ออเดอร์ที่ขายก่อนรับสินค้าเข้า">🔄 คำนวณต้นทุนย้อนหลัง</button> <button class="btn btn-primary btn-sm" onclick="openNewOrder()">+ ออเดอร์ใหม่</button>`;
+  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary btn-sm" onclick="openNewOrder()">+ ออเดอร์ใหม่</button> <button class="btn btn-secondary btn-sm" id="btn-batch-ar" onclick="batchConvertSOtoAR()" title="เลือกหลายออเดอร์แล้วออกบิล AR Invoice พร้อมกัน">📄 สร้าง AR เป็นชุด (<span id="so-sel-count">0</span>)</button> <button class="btn btn-secondary btn-sm" id="btn-batch-po" onclick="openBatchSOtoPOModal()" title="เลือกรายการสินค้าจากหลายออเดอร์ไปทำใบสั่งซื้อ (PO)" style="background:#f0fdf4;border-color:#16a34a;color:#15803d;font-weight:700">🛒 สร้าง PO จากออเดอร์ (<span id="so-po-sel-count">0</span>)</button> <button class="btn btn-secondary btn-sm" onclick="openMarketplaceSaleAdjust()" title="เทียบยอดขาย Order กับ Shopee/Lazada แล้วเลือกปรับบางออเดอร์หรือทั้งหมด">⚖️ ปรับยอดตาม Marketplace</button> <button class="btn btn-secondary btn-sm" id="btn-scan-cost" onclick="scanOrderCostAnomalies()" title="สแกนออเดอร์ที่ต้นทุน/ชิ้น สูงกว่าต้นทุนเฉลี่ยปัจจุบันเกิน 1.5 เท่า">🔎 ตรวจต้นทุนผิดปกติ</button> <button class="btn btn-secondary btn-sm" id="btn-backfill-costs" onclick="backfillAllOrderCosts()" title="เติมต้นทุนย้อนหลังให้ออเดอร์ที่ขายก่อนรับสินค้าเข้า">🔄 คำนวณต้นทุนย้อนหลัง</button>`;
 
   setContent(`
     <!-- Quick filter รายเดือน/รายปี -->
@@ -17566,7 +17568,7 @@ let currentProductPrintRows = [];
 async function products() {
   prodSortKey = 'stock';
   prodSortDir = -1;
-  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-secondary btn-sm" onclick="openProductStockCountModal()">🖨️ พิมพ์ใบตรวจนับ</button><button class="btn btn-secondary btn-sm" onclick="openSiliconeKitBom()">🧩 BOM ชุดโอริง</button><button class="btn btn-primary btn-sm" onclick="openNewProductModal()">+ เพิ่มสินค้า</button>`;
+  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary btn-sm" onclick="openNewProductModal()">+ เพิ่มสินค้า</button> <button class="btn btn-secondary btn-sm" onclick="openSiliconeKitBom()">🧩 BOM ชุดโอริง</button> <button class="btn btn-secondary btn-sm" onclick="openProductStockCountModal()">🖨️ พิมพ์ใบตรวจนับ</button>`;
 
   setContent(`
     <!-- Prominent High-Contrast Product Search Box -->
@@ -23183,7 +23185,7 @@ async function saveGoodsIssue() {
 let editingEmpId = null;   // null = เพิ่มใหม่ ; มีค่า = กำลังแก้ไขพนักงานคนนั้น
 
 async function employees() {
-  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-secondary btn-sm" onclick="showPage('users')">👥 จัดการ User</button> <button class="btn btn-primary btn-sm" onclick="openAddEmployee()">+ เพิ่มพนักงาน</button>`;
+  document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary btn-sm" onclick="openAddEmployee()">+ เพิ่มพนักงาน</button> <button class="btn btn-secondary btn-sm" onclick="showPage('users')">👥 จัดการ User</button>`;
   const now = new Date();
   const curYM = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
 
@@ -25748,8 +25750,8 @@ async function deleteOtherIncome(id) {if(!confirm('ยืนยันลบร�
 // ══════════════════════════════════════════════════════════
 async function quotations() {
   document.getElementById('topbar-actions').innerHTML =
-    '<button class="btn btn-primary btn-sm" onclick="openAIChatToQuoteModal()" style="background:#7c3aed;border-color:#6d28d9;font-weight:600" title="วางข้อความแชตจาก LINE OA หรือ Telegram เพื่อให้ AI ค้นหาสินค้า คำนวณราคา และสร้างใบเสนอราคาอัตโนมัติ">🤖 AI ดึงใบเสนอราคาจากแชต (Fast Quote)</button> ' +
-    '<button class="btn btn-secondary btn-sm" onclick="openNewQuote()">+ ใบเสนอราคาใหม่</button>';
+    '<button class="btn btn-primary btn-sm" onclick="openNewQuote()">+ ใบเสนอราคาใหม่</button> ' +
+    '<button class="btn btn-secondary btn-sm" onclick="openAIChatToQuoteModal()" style="background:#7c3aed;color:#fff;border-color:#6d28d9;font-weight:600" title="วางข้อความแชตจาก LINE OA หรือ Telegram เพื่อให้ AI ค้นหาสินค้า คำนวณราคา และสร้างใบเสนอราคาอัตโนมัติ">🤖 AI ดึงใบเสนอราคาจากแชต (Fast Quote)</button>';
 
   setContent(`
     <div class="filter-bar" style="flex-wrap:wrap;gap:8px">
@@ -40576,10 +40578,10 @@ function drillBuyer(buyer) {
 // ══════════════════════════════════════════════════════════
 async function arinvoice() {
   document.getElementById('topbar-actions').innerHTML =
-    '<button class="btn btn-primary btn-sm" id="btn-batch-pay-ar" onclick="openBatchARPaymentModal()" title="เลือกหลาย Invoice ที่ค้างชำระเพื่อบันทึกรับเงินพร้อมกัน">💵 รับชำระเงินเป็นชุด (<span id="ar-sel-count">0</span>)</button> ' +
-    '<button class="btn btn-secondary btn-sm" id="btn-batch-edit-paydate" onclick="openBatchEditPaymentDateModal()" title="เลือกหลาย Invoice ที่รับเงินแล้วเพื่อเปลี่ยนวันที่รับเงินพร้อมกัน" style="background:#fffbeb;color:#b45309;border-color:#f59e0b;font-weight:600">✏️ แก้วันที่รับเงินเป็นชุด (<span id="ar-paid-sel-count">0</span>)</button> ' +
+    '<button class="btn btn-primary btn-sm" onclick="openNewAR()">+ AR Invoice ใหม่</button> ' +
     '<button class="btn btn-secondary btn-sm" onclick="openSalesOrderPicker()">📋 ดึงจาก Sales Order</button> ' +
-    '<button class="btn btn-secondary btn-sm" onclick="openNewAR()">+ AR Invoice ใหม่</button>';
+    '<button class="btn btn-secondary btn-sm" id="btn-batch-pay-ar" onclick="openBatchARPaymentModal()" title="เลือกหลาย Invoice ที่ค้างชำระเพื่อบันทึกรับเงินพร้อมกัน">💵 รับชำระเงินเป็นชุด (<span id="ar-sel-count">0</span>)</button> ' +
+    '<button class="btn btn-secondary btn-sm" id="btn-batch-edit-paydate" onclick="openBatchEditPaymentDateModal()" title="เลือกหลาย Invoice ที่รับเงินแล้วเพื่อเปลี่ยนวันที่รับเงินพร้อมกัน" style="background:#fffbeb;color:#b45309;border-color:#f59e0b;font-weight:600">✏️ แก้วันที่รับเงินเป็นชุด (<span id="ar-paid-sel-count">0</span>)</button>';
 
   setContent(`
     <div class="filter-bar" style="flex-wrap:wrap;gap:8px;align-items:center">
@@ -45909,9 +45911,9 @@ async function syncCustomersFromOrders(isManual = true) {
 async function customers() {
   document.getElementById('topbar-actions').innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm" onclick="openNewCustomerModal()">+ เพิ่มลูกค้าใหม่</button>
       <button class="btn btn-secondary btn-sm" onclick="syncCustomersFromOrders(true)" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-weight:700" title="ดึงข้อมูลลูกค้าจากประวัติคำสั่งซื้อทั้งหมดมาบันทึกลง Database อัตโนมัติ">📥 ดึงลูกค้าจากออเดอร์</button>
       <button class="btn btn-secondary btn-sm" onclick="loadCRMData(true)">🔄 รีเฟรช</button>
-      <button class="btn btn-primary btn-sm" onclick="openNewCustomerModal()">+ เพิ่มลูกค้าใหม่</button>
     </div>
   `;
 
