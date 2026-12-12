@@ -10330,6 +10330,24 @@ function _fillCustFields(c, ids) {
 }
 
 // คัดลอกข้อมูลสองทางระหว่าง Ship-to (ที่อยู่จัดส่ง) และ Bill-to (ชื่อบริษัท / ข้อมูลออกบิล)
+function _showShipBillCopyNotice(shipAddrEl, message, isError = false) {
+  if (typeof toast === 'function') toast(message, isError ? 'error' : 'success');
+  const host = shipAddrEl?.parentElement;
+  if (!host) return;
+  let notice = host.querySelector('.ship-bill-copy-notice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.className = 'ship-bill-copy-notice';
+    shipAddrEl.insertAdjacentElement('beforebegin', notice);
+  }
+  notice.style.cssText = isError
+    ? 'margin-bottom:6px;padding:6px 10px;border-radius:6px;font-size:12px;font-weight:700;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
+    : 'margin-bottom:6px;padding:6px 10px;border-radius:6px;font-size:12px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;';
+  notice.textContent = (isError ? '⚠️ ' : '✅ ') + message;
+  clearTimeout(notice._hideTimer);
+  notice._hideTimer = setTimeout(() => { if (notice.isConnected) notice.remove(); }, 5000);
+}
+
 function copyBetweenShipAndBill(direction, prefix) {
   const p = prefix || 'o';
   const shipAddrEl = document.getElementById(`${p}-address`);
@@ -10338,39 +10356,52 @@ function copyBetweenShipAndBill(direction, prefix) {
   const custEl = document.getElementById(`${p}-cust`);
 
   if (direction === 'bill-to-ship') {
-    // ข้อมูลออกบิล / บริษัท → ที่อยู่จัดส่งสินค้า
     const billVal = (billAddrEl?.value || '').trim();
     const compVal = (companyEl?.value || '').trim();
     if (!billVal && !compVal) {
-      toast('ข้อมูลออกบิล / บริษัท ยังว่างอยู่', 'error');
+      _showShipBillCopyNotice(shipAddrEl, 'ข้อมูลออกบิล / บริษัท ยังว่างอยู่ (ไม่มีข้อมูลให้คัดลอก)', true);
       return;
     }
+    const nextVal = billVal || compVal;
+    const oldShip = (shipAddrEl?.value || '').trim();
+    if (oldShip && oldShip !== nextVal) {
+      if (!confirm(`ที่อยู่จัดส่งเดิมมีข้อมูลอยู่แล้ว:\n"${oldShip.slice(0, 120)}"\n\nต้องการคัดลอกข้อมูลออกบิล/บริษัทมาทับใช่หรือไม่?`)) {
+        _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่จัดส่งเดิมไว้)', true);
+        return;
+      }
+    }
     if (shipAddrEl) {
-      shipAddrEl.value = billVal || compVal;
-      markUnsavedForm(shipAddrEl.closest('.modal-overlay'));
+      shipAddrEl.value = nextVal;
+      if (typeof markUnsavedForm === 'function') markUnsavedForm(shipAddrEl.closest('.modal-overlay'));
     }
     if (custEl && !custEl.value.trim() && compVal) {
       custEl.value = compVal;
-      markUnsavedForm(custEl.closest('.modal-overlay'));
+      if (typeof markUnsavedForm === 'function') markUnsavedForm(custEl.closest('.modal-overlay'));
     }
-    toast('คัดลอกข้อมูลออกบิล / บริษัท → ที่อยู่จัดส่งแล้ว ✓', 'success');
+    _showShipBillCopyNotice(shipAddrEl, 'คัดลอกข้อมูลออกบิล / บริษัท → ที่อยู่จัดส่งแล้ว ✓', false);
   } else {
-    // ที่อยู่จัดส่งสินค้า → ข้อมูลออกบิล / บริษัท
     const shipVal = (shipAddrEl?.value || '').trim();
     const custVal = (custEl?.value || '').trim();
     if (!shipVal && !custVal) {
-      toast('ที่อยู่จัดส่งสินค้ายังว่างอยู่', 'error');
+      _showShipBillCopyNotice(shipAddrEl, 'ที่อยู่จัดส่งสินค้ายังว่างอยู่ (ไม่มีข้อมูลให้คัดลอก)', true);
       return;
+    }
+    const oldBill = (billAddrEl?.value || '').trim();
+    if (oldBill && shipVal && oldBill !== shipVal) {
+      if (!confirm(`ที่อยู่ออกบิลเดิมมีข้อมูลอยู่แล้ว:\n"${oldBill.slice(0, 120)}"\n\nต้องการคัดลอกที่อยู่จัดส่งมาทับใช่หรือไม่?`)) {
+        _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่ออกบิลเดิมไว้)', true);
+        return;
+      }
     }
     if (billAddrEl) {
       billAddrEl.value = shipVal;
-      markUnsavedForm(billAddrEl.closest('.modal-overlay'));
+      if (typeof markUnsavedForm === 'function') markUnsavedForm(billAddrEl.closest('.modal-overlay'));
     }
     if (companyEl && !companyEl.value.trim() && custVal) {
       companyEl.value = custVal;
-      markUnsavedForm(companyEl.closest('.modal-overlay'));
+      if (typeof markUnsavedForm === 'function') markUnsavedForm(companyEl.closest('.modal-overlay'));
     }
-    toast('คัดลอกที่อยู่จัดส่ง → ข้อมูลออกบิล / บริษัทแล้ว ✓', 'success');
+    _showShipBillCopyNotice(shipAddrEl, 'คัดลอกที่อยู่จัดส่ง → ข้อมูลออกบิล / บริษัทแล้ว ✓', false);
   }
 }
 window.copyBetweenShipAndBill = copyBetweenShipAndBill;
