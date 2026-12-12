@@ -3691,6 +3691,8 @@ function sortOrderItems(items, soMeta) {
   return items;
 }
 const SHIPPING_FEE_NOTE_RE = /(?:^|\n)\[\[SHIPPING_FEE:([0-9]+(?:\.[0-9]+)?)\]\](?=\n|$)/i;
+const DOWN_PAYMENT_NOTE_RE = /(?:^|\n)\[\[DOWN_PAYMENT:([0-9]+(?:\.[0-9]+)?)\]\](?=\n|$)/i;
+const DOWN_PAYMENT_NOTE_GLOBAL_RE = /(?:^|\n)\[\[DOWN_PAYMENT:[0-9]+(?:\.[0-9]+)?\]\](?=\n|$)/gi;
 const COMPANY_NOTE_RE = /(?:^|\n)\[(?:บริษัท|Company):\s*([^\]]+)\](?=\n|$)/i;
 const COMPANY_NOTE_GLOBAL_RE = /(?:^|\n)\[(?:บริษัท|Company):\s*[^\]]+\](?=\n|$)/gi;
 const INTERNAL_NOTE_TAG_RE = /(?:^|\n)\[\[INTERNAL_NOTE:([A-Za-z0-9%_\-.~]+)\]\](?=\n|$)/i;
@@ -3794,6 +3796,7 @@ function cleanOrderNote(note) {
     .replace(FULFILLMENT_TAG_GLOBAL_RE, '')
     .replace(SAP_B1_CLOSE_TAG_GLOBAL_RE, '')
     .replace(SHIPPING_FEE_NOTE_RE, '')
+    .replace(DOWN_PAYMENT_NOTE_GLOBAL_RE, '')
     .replace(COMPANY_NOTE_GLOBAL_RE, '')
     .replace(/\[(?:บริษัท\/นิติบุคคล|Tax ID|ที่อยู่ออกบิล|หมายเหตุภายใน|PO ลูกค้า|ค่าจัดส่ง|วันที่ส่งสินค้า|วันส่งสินค้า|e-?mail|อีเมล|อีเมล์)\]:[^\n]*/gi, '')
     .trim();
@@ -3890,10 +3893,11 @@ function formatCustomerDisplayName(customerName, companyName, contactPerson = ''
 window.formatCustomerDisplayName = formatCustomerDisplayName;
 window._normalizeCompName = _normalizeCompName;
 
-function noteWithCompanyAndShipping(note, companyName, shippingFee, internalNote = null, deliveryDate = null, fulfillmentRaw = null, sapCloseRaw = null, email = null) {
+function noteWithCompanyAndShipping(note, companyName, shippingFee, internalNote = null, deliveryDate = null, fulfillmentRaw = null, sapCloseRaw = null, email = null, downPayment = null) {
   let clean = cleanOrderNote(note);
   const comp = (companyName || '').trim();
   const fee = Math.max(0, Number(shippingFee) || 0);
+  const dp = downPayment !== null ? Math.max(0, Number(downPayment) || 0) : getOrderDownPayment({ note });
   const inote = internalNote !== null ? (internalNote || '').trim() : getOrderInternalNote({ note });
   const dDate = (deliveryDate || '').trim();
   const fTag = fulfillmentRaw !== null ? (fulfillmentRaw || '') : (String(note || '').match(FULFILLMENT_TAG_RE)?.[0] || '');
@@ -3904,6 +3908,7 @@ function noteWithCompanyAndShipping(note, companyName, shippingFee, internalNote
   if (comp) parts.push(`[บริษัท: ${comp}]`);
   if (mail) parts.push(`[[EMAIL:${encodeURIComponent(mail)}]]`);
   if (fee > 0) parts.push(`[[SHIPPING_FEE:${fee}]]`);
+  if (dp > 0) parts.push(`[[DOWN_PAYMENT:${dp}]]`);
   if (inote) parts.push(`[[INTERNAL_NOTE:${encodeURIComponent(inote)}]]`);
   if (dDate) parts.push(`[[DELIVERY_DATE:${dDate}]]`);
   if (fTag) parts.push(fTag.startsWith('[[') ? fTag : `[[ORDER_FULFILLMENT:${encodeURIComponent(fTag)}]]`);
@@ -3915,6 +3920,19 @@ function getOrderShippingFee(order) {
   const stored = Number(order?.shipping_fee) || 0;
   return stored > 0 ? stored : (match ? Number(match[1]) || 0 : stored);
 }
+function getOrderDownPayment(order) {
+  const colVal = Number(order?.down_payment ?? order?.deposit_amount);
+  if (!isNaN(colVal) && colVal > 0) return colVal;
+  const match = String(order?.note || '').match(DOWN_PAYMENT_NOTE_RE);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (!isNaN(parsed) && parsed > 0) return parsed;
+  }
+  const meta = getSOMeta(order);
+  const metaDp = Number(meta?.down_payment ?? meta?.deposit_amount ?? 0);
+  return (!isNaN(metaDp) && metaDp > 0) ? metaDp : 0;
+}
+window.getOrderDownPayment = getOrderDownPayment;
 function isOrderCancelled(order) {
   return order?.shipping_status === 'cancelled' || order?.doc_status === 'cancelled';
 }
@@ -8745,6 +8763,14 @@ async function orders() {
                   <span style="font-size:11.5px;color:#64748b">บาท (฿)</span>
                 </div>
               </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;font-size:12.5px">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span style="color:#0369a1;font-weight:700">💰 เงินมัดจำ (Down Payment)</span>
+                  <input type="number" id="o-down-payment" value="0" min="0" step="any" oninput="updateOrderSummary()" style="width:92px;text-align:right;background:#fff;border:1px solid #93c5fd;border-radius:4px;padding:3px 6px;font-size:12px;font-weight:700;color:#0369a1">
+                  <span style="font-size:11.5px;color:#64748b">฿</span>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 7px;font-size:10.5px" onclick="setOrderFullPayment('o')" title="ใส่ยอดมัดจำเท่ากับยอดสุทธิทั้งหมด (ชำระครบ)">จ่ายครบ 100%</button>
+                </div>
+              </div>
               <div id="o-summary" style="padding-top:4px"></div>
             </div>
           </div>
@@ -9355,6 +9381,14 @@ async function loadOrders() {
           <td class="col-products" style="font-size:11px;color:var(--text3);line-height:1.45">${products}</td>
           <td class="col-money text-right" style="white-space:nowrap;font-size:12px;line-height:1.55">
             <div><span style="color:var(--text3)">ขาย</span> <span class="font-mono text-accent" style="font-weight:600">${fmtB(sale)}</span></div>
+            ${(() => {
+              const dp = typeof getOrderDownPayment === 'function' ? getOrderDownPayment(o) : 0;
+              if (!(dp > 0)) return '';
+              const rem = Math.max(0, Number(sale || 0) - dp);
+              return rem <= 0
+                ? `<div style="font-size:10.5px;color:#15803d;font-weight:700" title="มัดจำ/ชำระแล้ว ${fmtB(dp)}">✅ ชำระครบ (${fmtB(dp)})</div>`
+                : `<div style="font-size:10.5px;color:#0369a1;font-weight:600">มัดจำ <span class="font-mono">${fmtB(dp)}</span> · <span style="color:#b45309;font-weight:700">เหลือ ${fmtB(rem)}</span></div>`;
+            })()}
             ${shopeeSaleDifferenceLine(o)}
             ${lazadaSaleDifferenceLine(o)}
             ${cancelled
@@ -9851,9 +9885,11 @@ async function openNewOrder() {
   const bd = document.getElementById('o-bill-disc');
   const bt = document.getElementById('o-bill-disc-type');
   const sf = document.getElementById('o-shipping-fee');
+  const dpEl = document.getElementById('o-down-payment');
   if (bd) bd.value = '0';
   if (bt) bt.value = 'amount';
   if (sf) sf.value = '0';
+  if (dpEl) dpEl.value = '0';
   
   // reset mechanic club check (v4.08)
   window._activeClubCust_o = null;
@@ -10434,11 +10470,12 @@ function copyBetweenShipAndBill(direction, prefix) {
     }
     const nextVal = billVal || compVal;
     const oldShip = (shipAddrEl?.value || '').trim();
-    if (oldShip && oldShip !== nextVal) {
-      if (!confirm(`ที่อยู่จัดส่งเดิมมีข้อมูลอยู่แล้ว:\n"${oldShip.slice(0, 120)}"\n\nต้องการคัดลอกข้อมูลออกบิล/บริษัทมาทับใช่หรือไม่?`)) {
-        _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่จัดส่งเดิมไว้)', true);
-        return;
-      }
+    const confirmMsg = oldShip
+      ? `ยืนยันการคัดลอก "ออกบิล/บริษัท ➔ ที่อยู่จัดส่ง"?\n\nที่อยู่จัดส่งเดิม:\n"${oldShip.slice(0, 120)}"\n\nจะถูกแทนที่ด้วย:\n"${nextVal.slice(0, 120)}"`
+      : `ยืนยันการคัดลอก "ออกบิล/บริษัท ➔ ที่อยู่จัดส่ง"?\n\nข้อมูลที่จะคัดลอก:\n"${nextVal.slice(0, 120)}"`;
+    if (!confirm(confirmMsg)) {
+      _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่จัดส่งเดิมไว้)', true);
+      return;
     }
     if (shipAddrEl) {
       shipAddrEl.value = nextVal;
@@ -10457,11 +10494,13 @@ function copyBetweenShipAndBill(direction, prefix) {
       return;
     }
     const oldBill = (billAddrEl?.value || '').trim();
-    if (oldBill && shipVal && oldBill !== shipVal) {
-      if (!confirm(`ที่อยู่ออกบิลเดิมมีข้อมูลอยู่แล้ว:\n"${oldBill.slice(0, 120)}"\n\nต้องการคัดลอกที่อยู่จัดส่งมาทับใช่หรือไม่?`)) {
-        _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่ออกบิลเดิมไว้)', true);
-        return;
-      }
+    const previewVal = shipVal || custVal;
+    const confirmMsg = oldBill
+      ? `ยืนยันการคัดลอก "ที่อยู่จัดส่ง ➔ ออกบิล/บริษัท"?\n\nที่อยู่ออกบิลเดิม:\n"${oldBill.slice(0, 120)}"\n\nจะถูกแทนที่ด้วย:\n"${previewVal.slice(0, 120)}"`
+      : `ยืนยันการคัดลอก "ที่อยู่จัดส่ง ➔ ออกบิล/บริษัท"?\n\nข้อมูลที่จะคัดลอก:\n"${previewVal.slice(0, 120)}"`;
+    if (!confirm(confirmMsg)) {
+      _showShipBillCopyNotice(shipAddrEl, 'ยกเลิกการคัดลอก (คงที่อยู่ออกบิลเดิมไว้)', true);
+      return;
     }
     if (billAddrEl) {
       billAddrEl.value = shipVal;
@@ -10480,6 +10519,14 @@ window.copyBetweenShipAndBill = copyBetweenShipAndBill;
 function copyShipToBill(fromId, toId) {
   const from = document.getElementById(fromId), to = document.getElementById(toId);
   if (!from || !to) return;
+  if (!from.value.trim()) {
+    toast('ที่อยู่จัดส่งยังว่างอยู่', 'error');
+    return;
+  }
+  if (!confirm(`ยืนยันการคัดลอก "ที่อยู่จัดส่ง ➔ ออกบิล/บริษัท"?\n\n"${from.value.trim().slice(0, 120)}"`)) {
+    toast('ยกเลิกการคัดลอก', 'error');
+    return;
+  }
   to.value = from.value;
   const prefix = String(fromId).split('-')[0];
   const custEl = document.getElementById(`${prefix}-cust`);
@@ -10945,8 +10992,34 @@ function getOrderSummary() {
   const subtotal = orderItems.reduce((s,it) => s + itemNet(it), 0);
   const bd = billDiscType === 'percent' ? subtotal * billDisc / 100 : billDisc;
   const grand = Math.max(0, subtotal - bd) + shippingFee;
-  return { subtotal, bd, shippingFee, grand, billDisc, billDiscType };
+  const downPayment = Math.max(0, Number(document.getElementById('o-down-payment')?.value||0));
+  const remaining = Math.max(0, grand - downPayment);
+  return { subtotal, bd, shippingFee, grand, billDisc, billDiscType, downPayment, remaining };
 }
+
+function setOrderFullPayment(prefix) {
+  if (prefix === 'ed') {
+    const subtotal = editItems.reduce((s,it)=>s+itemNetEdit(it),0);
+    const billDisc = Number(document.getElementById('ed-bill-disc')?.value||0);
+    const billDiscType = document.getElementById('ed-bill-disc-type')?.value||'amount';
+    const shippingFee = Math.max(0, Number(document.getElementById('ed-shipping-fee')?.value||0));
+    const bd = billDiscType === 'percent' ? subtotal * billDisc / 100 : billDisc;
+    const grand = Math.max(0, subtotal - bd) + shippingFee;
+    const dpEl = document.getElementById('ed-down-payment');
+    if (dpEl) {
+      dpEl.value = String(Math.round(grand * 100) / 100);
+      updateEditTotal();
+    }
+  } else {
+    const s = getOrderSummary();
+    const dpEl = document.getElementById('o-down-payment');
+    if (dpEl) {
+      dpEl.value = String(Math.round(s.grand * 100) / 100);
+      updateOrderSummary();
+    }
+  }
+}
+window.setOrderFullPayment = setOrderFullPayment;
 
 function updateOrderSummary() {
   const s = getOrderSummary();
@@ -10962,7 +11035,19 @@ function updateOrderSummary() {
     <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:700;border-top:1px solid var(--border);padding-top:8px;margin-top:4px">
       <span>ยอดสุทธิ</span>
       <span class="font-mono text-accent">${fmtB(s.grand)}</span>
-    </div>`;
+    </div>
+    ${s.downPayment > 0 ? `
+      <div style="margin-top:8px;padding:7px 10px;border-radius:6px;background:${s.remaining<=0?'#f0fdf4':'#eff6ff'};border:1px solid ${s.remaining<=0?'#86efac':'#bfdbfe'}">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#0369a1;margin-bottom:3px">
+          <span style="font-weight:600">💰 หัก เงินมัดจำ (Down Payment)</span>
+          <span class="font-mono" style="font-weight:700">- ${fmtB(s.downPayment)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:${s.remaining<=0?'#15803d':'#b45309'};border-top:1px dashed ${s.remaining<=0?'#86efac':'#93c5fd'};padding-top:4px">
+          <span>${s.remaining<=0?'✅ สถานะการชำระ':'⏳ ยอดคงเหลือชำระ'}</span>
+          <span class="font-mono">${s.remaining<=0?'ชำระครบแล้ว ('+fmtB(0)+')':fmtB(s.remaining)}</span>
+        </div>
+      </div>
+    ` : ''}`;
   // Sync club discount badge & checkbox if customer is active (v4.08)
   if (typeof syncClubDiscountUIState === 'function') {
     syncClubDiscountUIState('o', s.billDisc, s.billDiscType);
@@ -12302,7 +12387,7 @@ async function saveOrder() {
   const empId = selEmpId || (await getEmployeeIdFromUser(currentUser?.id)) || null;
   const billDisc = Number(document.getElementById('o-bill-disc')?.value||0);
   const billDiscType = document.getElementById('o-bill-disc-type')?.value || 'amount';
-  const { subtotal, bd, shippingFee, grand } = getOrderSummary();
+  const { subtotal, bd, shippingFee, grand, downPayment } = getOrderSummary();
   
   // Guarantee cost_per_unit is populated from average cost / purchase price
   orderItems.forEach(item => {
@@ -12347,8 +12432,9 @@ async function saveOrder() {
         price: Number(it.sell_price || 0),
         product_id: (it.product_id && it.product_id !== '__custom__') ? it.product_id : null
       }));
-      const baseNote = noteWithCompanyAndShipping(document.getElementById('o-note')?.value || '', document.getElementById('o-company')?.value, shippingFee, internalNote, document.getElementById('o-delivery-date')?.value || today(), null, null, oEmail);
-      return baseNote + (soItemOrder.length ? (baseNote ? '\n' : '') + '<!--SO_META:' + JSON.stringify({ item_order: soItemOrder }) + '-->' : '');
+      const baseNote = noteWithCompanyAndShipping(document.getElementById('o-note')?.value || '', document.getElementById('o-company')?.value, shippingFee, internalNote, document.getElementById('o-delivery-date')?.value || today(), null, null, oEmail, downPayment);
+      const soMetaObj = { item_order: soItemOrder, ...(downPayment > 0 ? { down_payment: downPayment } : {}) };
+      return baseNote + ((soItemOrder.length || downPayment > 0) ? (baseNote ? '\n' : '') + '<!--SO_META:' + JSON.stringify(soMetaObj) + '-->' : '');
     })(),
     internal_note: internalNote || null,
     employee_id: empId,
@@ -12926,6 +13012,8 @@ function updateEditTotal() {
   const shippingFee = Math.max(0, Number(document.getElementById('ed-shipping-fee')?.value||0));
   const bd = billDiscType === 'percent' ? subtotal * billDisc / 100 : billDisc;
   const grand = Math.max(0, subtotal - bd) + shippingFee;
+  const downPayment = Math.max(0, Number(document.getElementById('ed-down-payment')?.value||0));
+  const remaining = Math.max(0, grand - downPayment);
 
   const tel = document.getElementById('ed-grand-total');
   if (tel) tel.textContent = fmtB(grand);
@@ -12935,6 +13023,26 @@ function updateEditTotal() {
   if (bde) bde.textContent = bd > 0 ? '- ' + fmtB(bd) : '';
   const sfe = document.getElementById('ed-shipping-fee-amt');
   if (sfe) sfe.textContent = shippingFee > 0 ? '+ ' + fmtB(shippingFee) : '';
+  const dpBox = document.getElementById('ed-down-payment-box');
+  if (dpBox) {
+    if (downPayment > 0) {
+      dpBox.style.display = 'block';
+      dpBox.innerHTML = `
+        <div style="padding:7px 10px;border-radius:6px;background:${remaining<=0?'#f0fdf4':'#eff6ff'};border:1px solid ${remaining<=0?'#86efac':'#bfdbfe'};margin-top:6px">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#0369a1;margin-bottom:2px">
+            <span style="font-weight:600">💰 หัก เงินมัดจำ (Down Payment)</span>
+            <span class="font-mono" style="font-weight:700">- ${fmtB(downPayment)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:800;color:${remaining<=0?'#15803d':'#b45309'};border-top:1px dashed ${remaining<=0?'#86efac':'#93c5fd'};padding-top:4px">
+            <span>${remaining<=0?'✅ สถานะการชำระ':'⏳ ยอดคงเหลือชำระ'}</span>
+            <span class="font-mono">${remaining<=0?'ชำระครบแล้ว ('+fmtB(0)+')':fmtB(remaining)}</span>
+          </div>
+        </div>`;
+    } else {
+      dpBox.style.display = 'none';
+      dpBox.innerHTML = '';
+    }
+  }
 
   // Sync club discount badge & checkbox if customer is active (v4.08)
   if (typeof syncClubDiscountUIState === 'function') {
@@ -13491,10 +13599,19 @@ async function viewOrder(orderId) {
             </div>
             <span class="font-mono" id="ed-shipping-fee-amt"></span>
           </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;color:#0369a1;font-size:12.5px;margin-bottom:6px" id="ed-down-payment-row">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span style="font-weight:700">💰 เงินมัดจำ (Down Payment)</span>
+              <input type="number" id="ed-down-payment" value="${getOrderDownPayment(order)}" min="0" step="any" oninput="updateEditTotal()" style="width:88px;background:#fff;border:1px solid #93c5fd;border-radius:4px;padding:2px 6px;color:#0369a1;font-size:12px;font-weight:700;text-align:right">
+              <span style="font-size:11px;color:#64748b">฿</span>
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:1px 6px;font-size:10px" onclick="setOrderFullPayment('ed')" title="ตั้งยอดชำระครบ 100%">จ่ายครบ 100%</button>
+            </div>
+          </div>
           <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:800;border-top:1.5px solid #cbd5e1;padding-top:6px;color:#0f172a">
             <span>Total (ยอดสุทธิ)</span>
             <span class="font-mono text-accent" id="ed-grand-total">${fmtB(order.total_amount)}</span>
           </div>
+          <div id="ed-down-payment-box" style="display:none"></div>
           <div id="ed-profit-box" style="font-size:11.5px;margin-top:6px;padding:6px 10px;background:#f1f5f9;border-radius:6px;line-height:1.6"></div>
         </div>
       </div>
@@ -13671,8 +13788,10 @@ async function saveOrderEdit(orderId) {
         price: Number(it.sell_price || 0),
         product_id: (it.product_id && it.product_id !== '__custom__') ? it.product_id : null
       }));
-      const baseNote = noteWithCompanyAndShipping(editRawNote, editCompanyName, editShippingFee, editInternalNote, (document.getElementById('ed-delivery-date')?.value || '').trim(), null, null, editEmail);
-      return baseNote + (soEditItemOrder.length ? (baseNote ? '\n' : '') + '<!--SO_META:' + JSON.stringify({ item_order: soEditItemOrder }) + '-->' : '');
+      const editDownPayment = Math.max(0, Number(document.getElementById('ed-down-payment')?.value || 0));
+      const baseNote = noteWithCompanyAndShipping(editRawNote, editCompanyName, editShippingFee, editInternalNote, (document.getElementById('ed-delivery-date')?.value || '').trim(), null, null, editEmail, editDownPayment);
+      const soEditMetaObj = { item_order: soEditItemOrder, ...(editDownPayment > 0 ? { down_payment: editDownPayment } : {}) };
+      return baseNote + ((soEditItemOrder.length || editDownPayment > 0) ? (baseNote ? '\n' : '') + '<!--SO_META:' + JSON.stringify(soEditMetaObj) + '-->' : '');
     })(),
     internal_note: editInternalNote || null,
     employee_id: edEmpVal || null,
@@ -15317,10 +15436,27 @@ function toggleOrderPrintOptions(val) {
   if (priceWrap) {
     priceWrap.style.display = (val === 'delivery') ? 'flex' : 'none';
   }
+  const payModeWrap = document.getElementById('receipt-pay-mode-wrap');
+  if (payModeWrap) {
+    payModeWrap.style.display = (val === 'receipt') ? 'block' : 'none';
+  }
 }
 
-function openReceiptOptions(orderId, defaultDocType='receipt') {
+async function openReceiptOptions(orderId, defaultDocType='receipt') {
   document.getElementById('receipt-options-modal')?.remove();
+  let orderObj = (typeof allOrders !== 'undefined' && Array.isArray(allOrders)) ? allOrders.find(o => o.id === orderId) : null;
+  if (!orderObj && typeof sb !== 'undefined') {
+    try {
+      const { data } = await sb.from('orders').select('id,order_no,total_amount,note').eq('id', orderId).maybeSingle();
+      if (data) orderObj = data;
+    } catch(e) {}
+  }
+  const grandTotal = Number(orderObj?.total_amount || 0);
+  const downPayment = orderObj ? getOrderDownPayment(orderObj) : 0;
+  const remaining = Math.max(0, grandTotal - downPayment);
+  const hasDownPayment = downPayment > 0;
+  const defaultPayMode = (hasDownPayment && remaining > 0) ? 'deposit' : 'full';
+
   const modal = document.createElement('div');
   modal.id = 'receipt-options-modal';
   modal.className = 'modal-overlay open';
@@ -15353,6 +15489,31 @@ function openReceiptOptions(orderId, defaultDocType='receipt') {
             </div>
           </label>
         </div>
+
+        ${hasDownPayment ? `
+        <div id="receipt-pay-mode-wrap" style="display:${defaultDocType==='receipt'?'block':'none'};background:#eff6ff;border:1.5px solid #93c5fd;border-radius:8px;padding:10px 12px;margin-bottom:14px">
+          <div style="font-weight:700;font-size:12.5px;color:#0369a1;margin-bottom:6px">💰 รูปแบบยอดเงินในใบเสร็จ (ออเดอร์นี้มีเงินมัดจำ)</div>
+          <div style="font-size:11.5px;color:#334155;margin-bottom:8px">
+            ยอดเต็ม: <b>${fmtB(grandTotal)}</b> · มัดจำแล้ว: <b style="color:#0369a1">${fmtB(downPayment)}</b> · คงเหลือ: <b style="color:${remaining<=0?'#15803d':'#b45309'}">${remaining<=0?'ชำระครบแล้ว ('+fmtB(0)+')':fmtB(remaining)}</b>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr;gap:6px">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;background:#fff;padding:7px 10px;border-radius:6px;border:1px solid #bfdbfe">
+              <input type="radio" name="receipt-pay-mode" value="deposit" ${defaultPayMode==='deposit'?'checked':''} style="width:16px;height:16px;margin-top:2px">
+              <div>
+                <div style="font-weight:700;font-size:12px;color:#0369a1">💵 พิมพ์ใบเสร็จเงินมัดจำ (Down Payment Receipt)</div>
+                <div style="font-size:11px;color:var(--text3)">รับเงินมัดจำ ${fmtB(downPayment)} · แสดงยอดคงเหลือ ${fmtB(remaining)}</div>
+              </div>
+            </label>
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;background:#fff;padding:7px 10px;border-radius:6px;border:1px solid #86efac">
+              <input type="radio" name="receipt-pay-mode" value="full" ${defaultPayMode==='full'?'checked':''} style="width:16px;height:16px;margin-top:2px">
+              <div>
+                <div style="font-weight:700;font-size:12px;color:#15803d">✅ พิมพ์ใบเสร็จยอดเต็ม (Full Payment Receipt)</div>
+                <div style="font-size:11px;color:var(--text3)">แสดงยอดรับชำระเต็มจำนวน ${fmtB(grandTotal)}${remaining>0?' (ใช้เมื่อลูกค้าชำระส่วนที่เหลือครบแล้ว)':''}</div>
+              </div>
+            </label>
+          </div>
+        </div>
+        ` : ''}
 
         <div style="font-weight:700;font-size:13px;color:var(--text1);margin-bottom:8px">📑 2. รูปแบบชุดเอกสาร</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:14px">
@@ -15415,7 +15576,8 @@ function openReceiptOptions(orderId, defaultDocType='receipt') {
           const showPrice = document.getElementById('receipt-show-delivery-price')?.checked ?? true;
           const showPolicy = document.getElementById('receipt-show-policy')?.checked ?? false;
           const customPolicyText = document.getElementById('receipt-policy-custom-text')?.value;
-          printReceipt('${orderId}', showDisc, showSig, docCopy, docType, showPrice, showPolicy, customPolicyText);
+          const payMode = document.querySelector('input[name=\\'receipt-pay-mode\\']:checked')?.value || 'auto';
+          printReceipt('${orderId}', showDisc, showSig, docCopy, docType, showPrice, showPolicy, customPolicyText, payMode);
         ">🖨️ พิมพ์เอกสาร</button>
       </div>
     </div>`;
@@ -15423,7 +15585,7 @@ function openReceiptOptions(orderId, defaultDocType='receipt') {
   ensureModalCloseButton(modal, () => modal.remove()); modal.style.zIndex = getNextModalZIndex();
 }
 
-async function printReceipt(orderId, showDiscount=true, showSignature=false, docCopyType='original', docType='receipt', showPriceInDelivery=true, showPolicy=false, customPolicyText=null) {
+async function printReceipt(orderId, showDiscount=true, showSignature=false, docCopyType='original', docType='receipt', showPriceInDelivery=true, showPolicy=false, customPolicyText=null, receiptPayMode='auto') {
   const [{ data: order }, { data: linkedQuote }] = await Promise.all([
     sb.from('orders').select('*,order_items(*,products(name,sku,part_no))').eq('id',orderId).single(),
     sb.from('quotations').select('id,quote_no').eq('shop_id', currentShop?.id).eq('converted_order_id', orderId).maybeSingle()
@@ -15479,6 +15641,9 @@ async function printReceipt(orderId, showDiscount=true, showSignature=false, doc
   const subtotal     = showDiscount ? discountedSubtotal : grossSubtotal;
   const shippingFee  = getOrderShippingFee(order);
   const grandTotal   = Math.max(0, subtotal - billDiscAmt) + shippingFee;
+  const downPayment  = getOrderDownPayment(order);
+  const remainingAmt = Math.max(0, grandTotal - downPayment);
+  const isDepositReceipt = (docType === 'receipt') && (downPayment > 0) && (receiptPayMode === 'deposit' || (receiptPayMode === 'auto' && remainingAmt > 0));
   let displayNote    = cleanOrderNote(order.note);
   if (!displayNote && linkedQuote?.quote_no) displayNote = linkedQuote.quote_no;
 
@@ -15549,7 +15714,9 @@ async function printReceipt(orderId, showDiscount=true, showSignature=false, doc
     ? 'ใบแจ้งหนี้ / ใบเรียกเก็บเงิน ' + escapeHTML(order.order_no||'')
     : (docType === 'delivery'
         ? 'ใบส่งสินค้า / ใบส่งของ ' + escapeHTML(order.order_no||'')
-        : 'ใบเสร็จรับเงิน / บิลเงินสด ' + escapeHTML(order.order_no||''));
+        : (isDepositReceipt
+            ? 'ใบเสร็จรับเงินมัดจำ ' + escapeHTML(order.order_no||'')
+            : 'ใบเสร็จรับเงิน / บิลเงินสด ' + escapeHTML(order.order_no||'')));
 
   const billParts = [];
   billParts.push('<!DOCTYPE html><html lang="th"><head>');
@@ -15638,6 +15805,8 @@ async function printReceipt(orderId, showDiscount=true, showSignature=false, doc
       billParts.push('<div class="bill-type invoice' + (cp.isCopy ? ' copy' : '') + '"><div>ใบแจ้งหนี้ / ใบเรียกเก็บเงิน</div><div class="doc-en">INVOICE / BILLING NOTE</div><div class="doc-warning">ไม่ใช่ใบกำกับภาษี / NOT A TAX INVOICE</div><div class="doc-sub">( ' + cp.label + ' )</div></div>');
     } else if (docType === 'delivery') {
       billParts.push('<div class="bill-type delivery' + (cp.isCopy ? ' copy' : '') + '"><div>ใบส่งสินค้า / ใบส่งของ</div><div class="doc-en">DELIVERY NOTE / PACKING SLIP</div><div class="doc-warning">ใบกำกับรายการสินค้า / PACKING LIST</div><div class="doc-sub">( ' + cp.label + ' )</div></div>');
+    } else if (isDepositReceipt) {
+      billParts.push('<div class="bill-type' + (cp.isCopy ? ' copy' : '') + '" style="border-color:#0369a1;color:#0369a1"><div>ใบเสร็จรับเงินมัดจำ</div><div class="doc-en">DEPOSIT RECEIPT</div><div class="doc-warning">ไม่ใช่ใบกำกับภาษี / NOT A TAX INVOICE</div><div class="doc-sub">( ' + cp.label + ' )</div></div>');
     } else {
       billParts.push('<div class="bill-type' + (cp.isCopy ? ' copy' : '') + '"><div>ใบเสร็จรับเงิน / บิลเงินสด</div><div class="doc-en">RECEIPT / CASH SALE</div><div class="doc-warning">ไม่ใช่ใบกำกับภาษี / NOT A TAX INVOICE</div><div class="doc-sub">( ' + cp.label + ' )</div></div>');
     }
@@ -15752,15 +15921,29 @@ async function printReceipt(orderId, showDiscount=true, showSignature=false, doc
         billParts.push('<div class="total-row disc"><span>\u0e2a\u0e48\u0e27\u0e19\u0e25\u0e14 / Discount' + (billDiscType==='percent'?' ('+billDisc+'%)':'') + '</span><span>- ' + fmt(billDiscAmt) + '</span></div>');
       }
       if (shippingFee > 0) billParts.push('<div class="total-row"><span>ค่าขนส่ง / Shipping Fee</span><span>+ ' + fmt(shippingFee) + '</span></div>');
-      const totalLabel = (docType === 'invoice')
-        ? 'ยอดรวมที่ต้องชำระ / Total Payable'
-        : '\u0e23\u0e27\u0e21\u0e40\u0e07\u0e34\u0e19 / Total';
+      const totalLabel = isDepositReceipt
+        ? 'ยอดรวมตามคำสั่งซื้อ / Order Total'
+        : ((docType === 'invoice')
+            ? 'ยอดรวมตามใบแจ้งหนี้ / Order Total'
+            : '\u0e23\u0e27\u0e21\u0e40\u0e07\u0e34\u0e19 / Total');
       const grandStyle = (docType === 'invoice')
         ? 'background:#eff6ff;border-top:2.5px solid #1e3a5f'
-        : (docType === 'delivery' ? 'background:#f0f9ff;border-top:2.5px solid #0284c7' : 'background:#e8f5f0;border-top:2.5px solid #00a882');
+        : (docType === 'delivery' ? 'background:#f0f9ff;border-top:2.5px solid #0284c7' : (isDepositReceipt ? 'background:#f8fafc;border-top:2px solid #334155' : 'background:#e8f5f0;border-top:2.5px solid #00a882'));
       billParts.push('<div class="total-row grand" style="' + grandStyle + '"><span>' + totalLabel + '</span><span>' + fmt(grandTotal) + '</span></div>');
+      let wordsAmount = grandTotal;
+      if (isDepositReceipt) {
+        billParts.push('<div class="total-row grand" style="background:#e0f2fe;border-top:2.5px solid #0369a1;color:#0369a1"><span>รับชำระเงินมัดจำ / Down Payment Received</span><span>' + fmt(downPayment) + '</span></div>');
+        billParts.push('<div class="total-row" style="background:#fffbeb;font-weight:700;color:#b45309"><span>ยอดคงเหลือค้างชำระ / Balance Due</span><span>' + fmt(remainingAmt) + '</span></div>');
+        wordsAmount = downPayment;
+      } else if (docType === 'invoice' && downPayment > 0 && remainingAmt > 0) {
+        billParts.push('<div class="total-row" style="color:#0369a1;font-weight:600"><span>หัก เงินมัดจำที่ชำระแล้ว / Less: Down Payment</span><span>- ' + fmt(downPayment) + '</span></div>');
+        billParts.push('<div class="total-row grand" style="background:#fffbeb;border-top:2.5px solid #b45309;color:#b45309"><span>ยอดคงเหลือที่ต้องชำระ / Balance Payable</span><span>' + fmt(remainingAmt) + '</span></div>');
+        wordsAmount = remainingAmt;
+      } else if (docType === 'receipt' && downPayment > 0 && remainingAmt <= 0) {
+        billParts.push('<div class="total-row" style="background:#f0fdf4;color:#15803d;font-weight:700"><span>สถานะการชำระ / Payment Status</span><span>ชำระครบเต็มจำนวนแล้ว (รวมมัดจำ ' + fmt(downPayment) + ' บาท)</span></div>');
+      }
       billParts.push('</div>');
-      billParts.push('<div class="baht-text">\u0e15\u0e31\u0e27\u0e2d\u0e31\u0e01\u0e29\u0e23 / In Words &nbsp; <strong>( ' + bahtText(grandTotal) + ' )</strong></div>');
+      billParts.push('<div class="baht-text">\u0e15\u0e31\u0e27\u0e2d\u0e31\u0e01\u0e29\u0e23 / In Words &nbsp; <strong>( ' + bahtText(wordsAmount) + ' )</strong></div>');
     }
 
     if (displayNote) billParts.push('<div class="note-box"><strong>หมายเหตุ / Note:</strong><br>' + escapeHTML(displayNote).replace(/\n/g,'<br>') + '</div>');
@@ -47521,7 +47704,7 @@ function renderCustomerModal(title, c) {
       <div class="form-group" style="grid-column:1/-1">
         <label style="display:flex;justify-content:space-between;align-items:center">
           <span>ที่อยู่จัดส่งสินค้า (Shipping Address)</span>
-          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="document.getElementById('mc-shipping').value = document.getElementById('mc-billing').value;checkCustomerModalDuplicates()">📋 คัดลอกจากที่อยู่ออกบิล</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px" onclick="if(!confirm('ยืนยันการคัดลอกจากที่อยู่ออกบิล ➔ ที่อยู่จัดส่ง?'))return;document.getElementById('mc-shipping').value = document.getElementById('mc-billing').value;checkCustomerModalDuplicates()">📋 คัดลอกจากที่อยู่ออกบิล</button>
         </label>
         <textarea id="mc-shipping" rows="2" oninput="checkCustomerModalDuplicates()" placeholder="ที่อยู่โรงงาน/หน้างานสำหรับส่งของ...">${escapeHTML(c.shipping_address || '')}</textarea>
       </div>
