@@ -31582,6 +31582,7 @@ async function purchase() {
                     </button>
                   </div>
                 </div>
+                <div id="po-so-preview" style="display:none;margin-bottom:8px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;padding:7px 10px;font-size:11.5px"></div>
                 <div class="sap-field-row">
                   <label class="sap-field-label">วันที่สั่ง (Doc Date)</label>
                   <input type="date" id="po-date" value="${today()}">
@@ -32569,6 +32570,8 @@ async function openNewPO(prefilledItems = null, preferredSupplierId = null) {
   if (refEl) refEl.value = '';
   const soSourceEl = document.getElementById('po-so-source');
   if (soSourceEl) soSourceEl.value = '';
+  const soPreviewEl = document.getElementById('po-so-preview');
+  if (soPreviewEl) { soPreviewEl.style.display = 'none'; soPreviewEl.innerHTML = ''; }
   const curEl = document.getElementById('po-currency');
   if (curEl) curEl.value = 'THB';
   const exDiv = document.getElementById('po-exrate-div');
@@ -32689,11 +32692,13 @@ async function loadPOSOSources(selectedOrderId = null) {
     _poRecentOrders.forEach(o => {
       const oNo = o.order_no || ('SO-' + o.id.slice(0, 8));
       const cust = o.customer_name || 'ลูกค้าทั่วไป';
-      const itemCount = (o.order_items || []).length;
+      const items = o.order_items || [];
+      const itemCount = items.length;
+      const itemPreview = items.slice(0, 2).map(it => (it.product_name || 'สินค้า') + ' x' + (it.qty || 1)).join(', ') + (items.length > 2 ? ' ...+' + (items.length - 2) : '');
       const oDate = o.order_date || '';
       const totalStr = typeof fmtB === 'function' ? fmtB(o.total_amount || 0) : ('฿' + (o.total_amount || 0).toLocaleString());
       const isSelected = selectedOrderId && o.id === selectedOrderId ? 'selected' : '';
-      html += '<option value="' + escapeHTML(o.id) + '" ' + isSelected + '>' + escapeHTML(oNo) + ' · ' + escapeHTML(cust) + ' (' + itemCount + ' รายการ, ' + totalStr + ' - ' + oDate + ')</option>';
+      html += '<option value="' + escapeHTML(o.id) + '" ' + isSelected + '>' + escapeHTML(oNo) + ' · ' + escapeHTML(cust) + ' (' + itemCount + ' รายการ: ' + escapeHTML(itemPreview) + ' · ' + totalStr + ' - ' + oDate + ')</option>';
     });
     sel.innerHTML = html;
   } catch (err) {
@@ -32702,8 +32707,38 @@ async function loadPOSOSources(selectedOrderId = null) {
   }
 }
 
+function renderPOSOPreview(ord) {
+  const box = document.getElementById('po-so-preview');
+  if (!box) return;
+  if (!ord || !(ord.order_items || []).length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const items = ord.order_items || [];
+  const oNo = ord.order_no || ('SO-' + (ord.id || '').slice(0, 8));
+  const cust = ord.customer_name || 'ลูกค้าทั่วไป';
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;color:#0369a1;font-weight:700">
+      <span>📦 รายการสินค้าใน ${escapeHTML(oNo)} (${escapeHTML(cust)}) · ${items.length} รายการ</span>
+      <button type="button" onclick="document.getElementById('po-so-preview').style.display='none'" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:12px;padding:0 3px" title="ซ่อนตัวอย่าง">✕</button>
+    </div>
+    <div style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:3px">
+      ${items.map((it, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e0f2fe;border-radius:4px;padding:3px 7px">
+          <span style="color:#0f172a;font-weight:600;word-break:break-word">${idx + 1}. ${escapeHTML(it.product_name || it.sku || '-')}</span>
+          <span class="font-mono" style="color:#0284c7;font-weight:700;white-space:nowrap">x${fmt(it.qty || 1)}</span>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
 async function importSOToPO(orderId) {
-  if (!orderId) return;
+  if (!orderId) {
+    renderPOSOPreview(null);
+    return;
+  }
   
   // 1. หาข้อมูล order จาก cache หรือ query ใหม่
   let ord = (_poRecentOrders || []).find(o => o.id === orderId);
@@ -32838,11 +32873,12 @@ async function importSOToPO(orderId) {
     }
   }
 
-  // 8. ซิงก์ค่าใน select dropdown ให้ตรงกับ orderId
+  // 8. ซิงก์ค่าใน select dropdown ให้ตรงกับ orderId และแสดงรายการสินค้าใน SO
   const sourceSel = document.getElementById('po-so-source');
   if (sourceSel && sourceSel.value !== orderId) {
     sourceSel.value = orderId;
   }
+  renderPOSOPreview(ord);
 
   // 9. แสดงผลและคำนวณยอด
   renderPOItems();
@@ -32942,16 +32978,17 @@ function renderSOListForPO(keyword) {
     const items = o.order_items || [];
     const itemCount = items.length;
 
-    const itemBadges = items.slice(0, 4).map(it => {
+    const itemRowsHtml = items.map((it, idx) => {
       const pName = it.product_name || it.sku || 'สินค้า';
       const qty = it.qty || 1;
-      return '<span style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:2px 6px;border-radius:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;display:inline-block">' + escapeHTML(pName) + ' <b style="color:#0284c7">x' + qty + '</b></span>';
-    }).join(' ');
-
-    const moreItemsBadge = items.length > 4 ? ('<span style="font-size:10.5px;color:var(--text3)">+ อีก ' + (items.length - 4) + ' รายการ</span>') : '';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:3px 8px;font-size:11.5px">
+        <span style="color:#1e293b;font-weight:600;word-break:break-word">${idx + 1}. ${escapeHTML(pName)}</span>
+        <span class="font-mono" style="color:#0284c7;font-weight:700;white-space:nowrap">x${fmt(qty)}</span>
+      </div>`;
+    }).join('');
 
     return `
-      <div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,0.03)"
+      <div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,0.03)"
         onmouseover="this.style.borderColor='#93c5fd';this.style.background='#f8fafc'" onmouseout="this.style.borderColor='var(--border)';this.style.background='#fff'">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -32961,12 +32998,12 @@ function renderSOListForPO(keyword) {
             <span style="font-size:11px;background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:4px;font-weight:600">${itemCount} รายการ</span>
             <span style="font-weight:700;font-size:12.5px;color:#16a34a">${totalStr}</span>
           </div>
-          <div style="margin-top:6px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-            ${itemBadges} ${moreItemsBadge}
+          <div style="margin-top:7px;display:flex;flex-direction:column;gap:3px">
+            ${itemRowsHtml}
           </div>
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="importSOToPO('${o.id}'); document.getElementById('modal-select-so-for-po')?.remove();"
-          style="background:#0284c7;border-color:#0284c7;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;padding:6px 12px;font-size:12px">
+          style="background:#0284c7;border-color:#0284c7;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;padding:6px 12px;font-size:12px;flex-shrink:0">
           📥 ดึงเข้า PO
         </button>
       </div>
@@ -35912,6 +35949,8 @@ async function editPO(poId) {
   
   const soSourceEl = document.getElementById('po-so-source');
   if (soSourceEl) soSourceEl.value = '';
+  const soPreviewEl = document.getElementById('po-so-preview');
+  if (soPreviewEl) { soPreviewEl.style.display = 'none'; soPreviewEl.innerHTML = ''; }
   await loadPOSOSources();
   
   renderPOItems();
