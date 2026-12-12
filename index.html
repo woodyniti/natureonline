@@ -9856,6 +9856,7 @@ async function quickUpdateStatus(orderId, status, selEl) {
 let orderItems = [];
 let productList = [];
 let editingPOId = null;
+let editingPOStatus = null;
 let editingPONo = null;
 
 let _orderCustomerList = [];
@@ -31692,7 +31693,7 @@ async function purchase() {
                 <span class="sap-field-label">Status</span>
                 <div style="font-size:12px;color:#64748b">ร่างเอกสาร / ส่งสั่งซื้อผู้ขาย</div>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <div id="po-modal-footer-btns" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <button type="button" class="btn btn-secondary" onclick="closeModal('modal-po')">ยกเลิก</button>
                 <button type="button" class="btn btn-secondary" onclick="savePO('draft')">💾 บันทึกแบบร่าง</button>
                 <button type="button" class="btn btn-primary btn-sap-update" onclick="savePO('sent')" style="font-size:13px;padding:7px 18px">📤 ส่ง PO (Add / Save)</button>
@@ -32548,6 +32549,14 @@ async function openNewPO(prefilledItems = null, preferredSupplierId = null) {
   poItems = [];
   editingPOId = null;
   editingPONo = null;
+  editingPOStatus = null;
+  const footerBtnsEl = document.getElementById('po-modal-footer-btns');
+  if (footerBtnsEl) {
+    footerBtnsEl.innerHTML = `
+      <button type="button" class="btn btn-secondary" onclick="closeModal('modal-po')">ยกเลิก</button>
+      <button type="button" class="btn btn-secondary" onclick="savePO('draft')">💾 บันทึกแบบร่าง</button>
+      <button type="button" class="btn btn-primary btn-sap-update" onclick="savePO('sent')" style="font-size:13px;padding:7px 18px">📤 ส่ง PO (Add / Save)</button>`;
+  }
   
   const titleEl = document.getElementById('po-modal-title');
   if (titleEl) titleEl.textContent = '🛒 Purchase Order ใหม่';
@@ -34364,10 +34373,11 @@ function renderPOItems() {
       // ── Cell 3: Quantity ──
       const tdQty = document.createElement('td');
       tdQty.style.cssText = 'text-align:right;vertical-align:top';
+      const minRecQty = Number(it.qty_received || 0);
       const qtyInp = document.createElement('input');
       qtyInp.type = 'number';
       qtyInp.value = (it.qty_ordered !== undefined && it.qty_ordered !== null && it.qty_ordered !== '') ? it.qty_ordered : 1;
-      qtyInp.min = '0';
+      qtyInp.min = String(minRecQty > 0 ? minRecQty : 0);
       qtyInp.step = 'any';
       qtyInp.className = 'sap-matrix-inp font-mono';
       qtyInp.style.cssText = 'text-align:right;font-weight:700;font-size:13px';
@@ -34375,7 +34385,21 @@ function renderPOItems() {
         poItems[i].qty_ordered = qtyInp.value === '' ? '' : Math.max(0, +qtyInp.value);
         calcPOTotal();
       };
+      qtyInp.onchange = () => {
+        if (minRecQty > 0 && Number(qtyInp.value || 0) < minRecQty) {
+          qtyInp.value = minRecQty;
+          poItems[i].qty_ordered = minRecQty;
+          toast(`ห้ามลดจำนวนต่ำกว่ายอดที่รับเข้าคลังแล้ว (${fmt(minRecQty)} ชิ้น)`, 'error');
+          calcPOTotal();
+        }
+      };
       tdQty.appendChild(qtyInp);
+      if (minRecQty > 0) {
+        const recHint = document.createElement('div');
+        recHint.style.cssText = 'font-size:10px;color:#047857;font-weight:700;margin-top:2px';
+        recHint.textContent = `รับแล้ว ${fmt(minRecQty)}`;
+        tdQty.appendChild(recHint);
+      }
       tr.appendChild(tdQty);
 
       // ── Cell 4: Unit Cost ──
@@ -34434,7 +34458,11 @@ function renderPOItems() {
         totalCount: poItems.length,
         itemsArray: poItems,
         onReorder: () => { renderPOItems(); calcPOTotal(); },
-        onDelete: () => { poItems.splice(i, 1); renderPOItems(); calcPOTotal(); },
+        onDelete: () => {
+          const rec = Number(poItems[i]?.qty_received || 0);
+          if (rec > 0) { toast(`ลบไม่ได้ — รายการนี้รับเข้าคลังแล้ว ${fmt(rec)} ชิ้น`, 'error'); return; }
+          poItems.splice(i, 1); renderPOItems(); calcPOTotal();
+        },
         isMobile: false,
         deleteTitle: `ลบรายการที่ ${i+1}`
       });
@@ -34508,7 +34536,11 @@ function renderPOItems() {
       totalCount: poItems.length,
       itemsArray: poItems,
       onReorder: () => { renderPOItems(); calcPOTotal(); },
-      onDelete: () => { poItems.splice(i, 1); renderPOItems(); calcPOTotal(); },
+      onDelete: () => {
+        const rec = Number(poItems[i]?.qty_received || 0);
+        if (rec > 0) { toast(`ลบไม่ได้ — รายการนี้รับเข้าคลังแล้ว ${fmt(rec)} ชิ้น`, 'error'); return; }
+        poItems.splice(i, 1); renderPOItems(); calcPOTotal();
+      },
       isMobile: true,
       deleteTitle: `ลบรายการที่ ${i+1}`
     });
@@ -34627,16 +34659,27 @@ function renderPOItems() {
     const qtyWrap = document.createElement('div');
     const qtyLbl = document.createElement('div');
     qtyLbl.style.cssText = 'font-size:11px;color:var(--text3);margin-bottom:3px;font-weight:500';
-    qtyLbl.textContent = 'จำนวนสั่งซื้อ';
+    const minRecQty = Number(it.qty_received || 0);
+    qtyLbl.innerHTML = minRecQty > 0
+      ? `จำนวนสั่งซื้อ <span style="color:#047857;font-weight:700">(รับแล้ว ${fmt(minRecQty)})</span>`
+      : 'จำนวนสั่งซื้อ';
     const qtyInp = document.createElement('input');
     qtyInp.type = 'number';
     qtyInp.value = (it.qty_ordered !== undefined && it.qty_ordered !== null && it.qty_ordered !== '') ? it.qty_ordered : 1;
-    qtyInp.min = '0';
+    qtyInp.min = String(minRecQty > 0 ? minRecQty : 0);
     qtyInp.step = '1';
     qtyInp.style.cssText = 'width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:7px 8px;color:var(--text);font-size:16px;text-align:right;box-sizing:border-box';
     qtyInp.oninput = () => {
       poItems[i].qty_ordered = qtyInp.value === '' ? '' : Math.max(0, +qtyInp.value);
       calcPOTotal();
+    };
+    qtyInp.onchange = () => {
+      if (minRecQty > 0 && Number(qtyInp.value || 0) < minRecQty) {
+        qtyInp.value = minRecQty;
+        poItems[i].qty_ordered = minRecQty;
+        toast(`ห้ามลดจำนวนต่ำกว่ายอดที่รับเข้าคลังแล้ว (${fmt(minRecQty)} ชิ้น)`, 'error');
+        calcPOTotal();
+      }
     };
     qtyWrap.appendChild(qtyLbl);
     qtyWrap.appendChild(qtyInp);
@@ -35075,7 +35118,20 @@ async function savePO(status) {
     }
     it.qty_ordered = Math.max(0.001, Number(it.qty_ordered) || 1);
     it.unit_cost = Number(it.unit_cost) || 0;
+    it.qty_received = Math.max(0, Number(it.qty_received || 0));
   });
+
+  const invalidQtyItem = poItems.find(it => it.qty_received > 0 && it.qty_ordered < it.qty_received);
+  if (invalidQtyItem) {
+    toast(`รายการ "${invalidQtyItem.product_name}" รับเข้าคลังแล้ว ${fmt(invalidQtyItem.qty_received)} ชิ้น ห้ามลดจำนวนต่ำกว่ายอดที่รับแล้ว`, 'error');
+    return;
+  }
+
+  let effectiveStatus = status;
+  if (editingPOId && editingPOStatus === 'partial') {
+    const allRec = poItems.length > 0 && poItems.every(it => it.qty_received >= it.qty_ordered);
+    effectiveStatus = allRec ? 'received' : 'partial';
+  }
 
   const cur = document.getElementById('po-currency')?.value || 'THB';
   const rate = Number(document.getElementById('po-exrate')?.value || 35);
@@ -35150,7 +35206,7 @@ async function savePO(status) {
     supplier_name:supplierName,
     supplier_contact:document.getElementById('po-sup-phone').value,
     note:finalNote,
-    status, total_amount:total,
+    status: effectiveStatus, total_amount:total,
     vat_amount: Math.round(vatAmtSave*100)/100,
     vat_type: vatOn ? vatType : null,
   };
@@ -35181,7 +35237,7 @@ async function savePO(status) {
         product_id: cleanProductId,
         product_name: it.product_name,
         qty_ordered: it.qty_ordered,
-        qty_received: 0,
+        qty_received: Number(it.qty_received || 0),
         unit_cost: cur === 'USD' ? Number(it.unit_cost)*rate : it.unit_cost,
         ...(hasItemNotes ? { internal_note:String(it.internal_note || '').trim() } : {})
       };
@@ -35203,6 +35259,7 @@ async function savePO(status) {
   
   editingPOId = null;
   editingPONo = null;
+  editingPOStatus = null;
   _poSaving = false;
 
   closeModal('modal-po');
@@ -35351,8 +35408,19 @@ async function viewPO(poId) {
   btns += '<button class="btn btn-secondary btn-sm" onclick="printPOItemLabels10x15(&quot;'+poId+'&quot;)" style="background:#fff3e0;color:#c2410c;border:1.5px solid #fdba74;font-weight:700" title="พิมพ์ฉลากสินค้าขนาด 10x15 cm สติกเกอร์ความร้อน แผ่นละ 4 รายการ">🏷️ ฉลาก 10x15 cm (4 รายการ/แผ่น)</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="printPOItemLabels(&quot;'+poId+'&quot;)">🏷️ พิมพ์ฉลากสินค้า A4</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="openDocumentRelationshipMap({ docType: &quot;po&quot;, docId: &quot;'+poId+'&quot;, docNo: &quot;'+escapeHTML(po.po_no||'')+'&quot; })" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-weight:700" title="ดูผังความสัมพันธ์เอกสาร (Relationship Map)">🗺️ ผังเอกสาร (Map)</button>';
-  if (po.status === 'draft') {
-    btns += '<button class="btn btn-warning btn-sm" onclick="editPO(&quot;'+poId+'&quot;)">✏️ แก้ไขแบบร่าง</button>';
+  let existAP = [];
+  if (['partial', 'received', 'completed'].includes(po.status)) {
+    const { data: apRows } = await sb.from('ap_invoices').select('id').eq('po_id', poId).limit(1);
+    existAP = apRows || [];
+  }
+  const hasAPInvoice = existAP.length > 0;
+  const canEditPO = (po.status === 'draft') || (['sent', 'ordered', 'partial'].includes(po.status) && !hasAPInvoice);
+  if (canEditPO) {
+    const editLabel = po.status === 'draft' ? '✏️ แก้ไขแบบร่าง' : '✏️ แก้ไข PO';
+    const editTitle = po.status === 'partial'
+      ? 'แก้ไข PO (รับบางส่วนแล้ว: แก้ราคา/ค่าส่ง/เพิ่มรายการได้ ห้ามลดจำนวนต่ำกว่ายอดที่รับเข้าคลัง)'
+      : 'แก้ไขรายการ, จำนวน, ราคา, Supplier หรือค่าส่งของ PO นี้';
+    btns += '<button class="btn btn-warning btn-sm" onclick="editPO(&quot;'+poId+'&quot;)" title="'+editTitle+'">'+editLabel+'</button>';
   }
   if (po.status !== 'received' && po.status !== 'cancelled' && po.status !== 'draft') {
     btns += '<button class="btn btn-primary btn-sap-update btn-sm" onclick="openGoodsReceipt(&quot;'+poId+'&quot;)" style="font-weight:700">📦 รับสินค้า (GRPO)</button>';
@@ -35365,8 +35433,7 @@ async function viewPO(poId) {
     btns += '<button class="btn btn-success btn-sm" onclick="if(confirm(\'ยืนยันปิดใบสั่งซื้อที่ค้างรับ (ไม่ต้องรับสินค้าเข้าเพิ่ม)?\')) updatePOStatus(&quot;'+poId+'&quot;,&quot;received&quot;)">✔ ปิดค้างรับ</button>';
   }
   if (['received','partial'].includes(po.status)) {
-    const {data:existAP} = await sb.from('ap_invoices').select('id').eq('po_id',poId).limit(1);
-    if (existAP && existAP.length > 0) {
+    if (hasAPInvoice) {
       btns += '<button class="btn btn-secondary btn-sm" disabled style="opacity:.5;cursor:not-allowed" title="สร้าง AP Invoice แล้ว">✅ AP Invoice แล้ว</button>';
     } else {
       btns += '<button class="btn btn-secondary btn-sm" onclick="createAPFromPO(&quot;'+poId+'&quot;)">📄 สร้าง AP Invoice</button>';
@@ -35714,25 +35781,53 @@ async function editPOItemInternalNote(poId, itemId) {
 
 
 async function editPO(poId) {
-  const [{data:po},{data:itemsRaw}]=await Promise.all([
+  const [{data:po},{data:itemsRaw},{data:apRows}]=await Promise.all([
     sb.from('purchase_orders').select('*').eq('id',poId).single(),
     sb.from('purchase_order_items').select('*').eq('po_id',poId),
+    sb.from('ap_invoices').select('id').eq('po_id',poId).limit(1),
     ensureSuppliersLoaded(),
   ]);
   if(!po) {
     toast('ไม่พบข้อมูล Purchase Order', 'error');
     return;
   }
+  if (['received', 'completed', 'cancelled'].includes(po.status)) {
+    toast('ไม่สามารถแก้ไข PO ที่รับครบหรือยกเลิกแล้วได้', 'error');
+    return;
+  }
+  if (apRows && apRows.length > 0) {
+    toast('PO นี้ออก AP Invoice แล้ว ไม่สามารถแก้ไขได้', 'error');
+    return;
+  }
   const items = sortPOItems(itemsRaw || [], getPOMeta(po));
   
   editingPOId = po.id;
   editingPONo = po.po_no;
+  editingPOStatus = po.status || 'draft';
   
   const pRes = (allProducts && allProducts.length > 1000) ? { data: allProducts } : await fetchAllProductsChunked();
   productList = (pRes.data || []).map(normalizeProduct);
 
   const titleEl = document.getElementById('po-modal-title');
-  if (titleEl) titleEl.textContent = '✏️ แก้ไขแบบร่าง Purchase Order' + (po.po_no ? ' (' + po.po_no + ')' : '');
+  if (titleEl) {
+    const titlePrefix = editingPOStatus === 'draft'
+      ? '✏️ แก้ไขแบบร่าง Purchase Order'
+      : (editingPOStatus === 'partial' ? '✏️ แก้ไข PO (รับบางส่วนแล้ว)' : '✏️ แก้ไข Purchase Order');
+    titleEl.textContent = titlePrefix + (po.po_no ? ' (' + po.po_no + ')' : '');
+  }
+  const footerBtnsEl = document.getElementById('po-modal-footer-btns');
+  if (footerBtnsEl) {
+    if (editingPOStatus === 'draft') {
+      footerBtnsEl.innerHTML = `
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-po')">ยกเลิก</button>
+        <button type="button" class="btn btn-secondary" onclick="savePO('draft')">💾 บันทึกแบบร่าง</button>
+        <button type="button" class="btn btn-primary btn-sap-update" onclick="savePO('sent')" style="font-size:13px;padding:7px 18px">📤 ส่ง PO (Add / Save)</button>`;
+    } else {
+      footerBtnsEl.innerHTML = `
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-po')">ยกเลิก</button>
+        <button type="button" class="btn btn-primary btn-sap-update" onclick="savePO('${escapeHTML(editingPOStatus)}')" style="font-size:13px;padding:7px 18px">💾 บันทึกการแก้ไข PO</button>`;
+    }
+  }
   
   document.getElementById('po-date').value = po.po_date || today();
   document.getElementById('po-expected').value = po.expected_date || '';
@@ -35801,6 +35896,7 @@ async function editPO(poId) {
       product_name: it.product_name || (matchedMaster?.name) || '',
       sku: (matchedMaster?.sku) || it.product_name || '',
       qty_ordered: Number(it.qty_ordered) || 1,
+      qty_received: Number(it.qty_received || 0),
       unit_cost: (unitCost > 0) ? unitCost : '',
       internal_note: it.internal_note || ''
     };
