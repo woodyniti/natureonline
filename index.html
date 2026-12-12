@@ -32707,95 +32707,46 @@ async function loadPOSOSources(selectedOrderId = null) {
   }
 }
 
-function renderPOSOPreview(ord) {
+function renderPOSOPreview(ordOrList) {
   const box = document.getElementById('po-so-preview');
   if (!box) return;
-  if (!ord || !(ord.order_items || []).length) {
+  const list = (Array.isArray(ordOrList) ? ordOrList : (ordOrList ? [ordOrList] : []))
+    .filter(o => o && (o.order_items || []).length > 0);
+  if (!list.length) {
     box.style.display = 'none';
     box.innerHTML = '';
     return;
   }
-  const items = ord.order_items || [];
-  const oNo = ord.order_no || ('SO-' + (ord.id || '').slice(0, 8));
-  const cust = ord.customer_name || 'ลูกค้าทั่วไป';
+  const totalItems = list.reduce((s, o) => s + (o.order_items || []).length, 0);
+  const headerTitle = list.length === 1
+    ? `📦 รายการสินค้าใน ${escapeHTML(list[0].order_no || ('SO-' + (list[0].id || '').slice(0, 8)))} (${escapeHTML(list[0].customer_name || 'ลูกค้าทั่วไป')}) · ${totalItems} รายการ`
+    : `📦 ดึงจาก ${list.length} SO (${list.map(o => escapeHTML(o.order_no || ('SO-' + (o.id || '').slice(0, 8)))).join(', ')}) · รวม ${totalItems} รายการ`;
   box.style.display = 'block';
   box.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;color:#0369a1;font-weight:700">
-      <span>📦 รายการสินค้าใน ${escapeHTML(oNo)} (${escapeHTML(cust)}) · ${items.length} รายการ</span>
+      <span>${headerTitle}</span>
       <button type="button" onclick="document.getElementById('po-so-preview').style.display='none'" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:12px;padding:0 3px" title="ซ่อนตัวอย่าง">✕</button>
     </div>
-    <div style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:3px">
-      ${items.map((it, idx) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e0f2fe;border-radius:4px;padding:3px 7px">
-          <span style="color:#0f172a;font-weight:600;word-break:break-word">${idx + 1}. ${escapeHTML(it.product_name || it.sku || '-')}</span>
-          <span class="font-mono" style="color:#0284c7;font-weight:700;white-space:nowrap">x${fmt(it.qty || 1)}</span>
-        </div>
-      `).join('')}
+    <div style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:3px">
+      ${list.map(ord => {
+        const oNo = ord.order_no || ('SO-' + (ord.id || '').slice(0, 8));
+        return (ord.order_items || []).map((it, idx) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #e0f2fe;border-radius:4px;padding:3px 7px">
+            <span style="color:#0f172a;font-weight:600;word-break:break-word">${list.length > 1 ? '<span style="color:#0369a1">[' + escapeHTML(oNo) + ']</span> ' : ''}${idx + 1}. ${escapeHTML(it.product_name || it.sku || '-')}</span>
+            <span class="font-mono" style="color:#0284c7;font-weight:700;white-space:nowrap">x${fmt(it.qty || 1)}</span>
+          </div>
+        `).join('');
+      }).join('')}
     </div>`;
 }
 
-async function importSOToPO(orderId) {
-  if (!orderId) {
-    renderPOSOPreview(null);
-    return;
-  }
-  
-  // 1. หาข้อมูล order จาก cache หรือ query ใหม่
-  let ord = (_poRecentOrders || []).find(o => o.id === orderId);
-  if (!ord || !ord.order_items || ord.order_items.length === 0) {
-    const { data, error } = await sb.from('orders')
-      .select('id, order_no, order_date, customer_name, total_amount, shipping_status, doc_status, note, customer_po_no, order_items(*)')
-      .eq('id', orderId)
-      .single();
-    if (error || !data) {
-      console.error('importSOToPO error:', error);
-      toast('ไม่สามารถดึงข้อมูล Sales Order ได้', 'error');
-      return;
-    }
-    ord = data;
-  }
-
-  const items = ord.order_items || [];
-  if (items.length === 0) {
-    toast('Sales Order นี้ไม่มีรายการสินค้า', 'warning');
-    return;
-  }
-
-  // 2. ตรวจสอบรายการเดิมใน poItems
-  let replace = false;
-  if (poItems && poItems.length > 0) {
-    const ans = confirm('ขณะนี้มีรายการสินค้าในใบสั่งซื้อ (PO) อยู่แล้ว ' + poItems.length + ' รายการ\n\n• กด [ ตกลง (OK) ] = เพิ่มสินค้าจาก SO ต่อท้ายรายการเดิม (Append)\n• กด [ ยกเลิก (Cancel) ] = ต้องการแทนที่รายการเดิมทั้งหมด (Replace)');
-    if (!ans) {
-      const confirmReplace = confirm('ยืนยันลบรายการเดิมทั้งหมด และแทนที่ด้วยสินค้าจาก SO "' + (ord.order_no || 'SO') + '" (' + items.length + ' รายการ)?');
-      if (!confirmReplace) {
-        // คืนค่า select กลับ
-        const sel = document.getElementById('po-so-source');
-        if (sel) sel.value = '';
-        return;
-      }
-      replace = true;
-    }
-  }
-
-  // 3. เตรียมข้อมูลสินค้า Master
-  if (!productList || productList.length === 0) {
-    const pRes = (allProducts && allProducts.length > 1000) ? { data: allProducts } : await fetchAllProductsChunked();
-    productList = (pRes.data || []).map(normalizeProduct);
-  }
-  const prods = (productList && productList.length) ? productList : (allProducts || []);
-  const cur = document.getElementById('po-currency')?.value || 'THB';
-  const rate = Number(document.getElementById('po-exrate')?.value || 35);
-
+function _mapOrderItemsToPOItems(ord, prods, cur, rate) {
   const oNo = ord.order_no || ('SO-' + ord.id.slice(0, 8));
   const oCust = ord.customer_name || 'ทั่วไป';
-
-  // 4. แปลงรายการสินค้าจาก Order เป็น PO Items
-  const newItems = items.map(it => {
+  return (ord.order_items || []).map(it => {
     const itProdName = (it.product_name || '').trim();
     const itSKU = (it.sku || '').trim();
     const itSKUClean = cleanSKUStr(itSKU);
-
-    // ค้นหาสินค้า Master ในคลัง
     const master = prods.find(p => {
       if (it.product_id && p.id === it.product_id) return true;
       if (itSKU && (p.sku === itSKU || p.item_no === itSKU || p.part_no === itSKU || p.supplier_sku === itSKU)) return true;
@@ -32804,8 +32755,6 @@ async function importSOToPO(orderId) {
       if (itProdName && p.name && p.name.trim().toLowerCase() === itProdName.toLowerCase()) return true;
       return false;
     });
-
-    // ราคาซื้อ (Buy Price)
     let buyPrice = getPOProductBuyPrice(master, cur, rate);
     if (buyPrice <= 0 && it.purchase_price && Number(it.purchase_price) > 0) buyPrice = Number(it.purchase_price);
     if (buyPrice <= 0 && it.buy_price && Number(it.buy_price) > 0) buyPrice = Number(it.buy_price);
@@ -32813,19 +32762,14 @@ async function importSOToPO(orderId) {
     if (buyPrice > 0 && cur === 'USD' && buyPrice > 100 && rate > 0) {
       buyPrice = +(buyPrice / rate).toFixed(3);
     }
-
-    // รหัสและสเปก Supplier
     const suppSku = master?.supplier_sku || master?.supplier_sku_usd || master?.part_no || '';
     const suppDesc = (master?.supplier_description || '').trim();
-    
-    // ตั้งชื่อแสดงผล: ถ้ามีรหัส Supplier หรือสเปก Supplier ให้ใช้ข้อมูล Supplier เป็นหลัก
     let displayName = master?.name || itProdName || 'สินค้า';
     if (suppSku) {
       displayName = suppSku + (suppDesc ? ' - ' + suppDesc : '');
     } else if (suppDesc) {
       displayName = suppDesc;
     }
-
     return {
       product_id: it.product_id || master?.id || null,
       product_name: displayName,
@@ -32835,18 +32779,89 @@ async function importSOToPO(orderId) {
       internal_note: 'อ้างอิง SO: ' + oNo + ' (ลูกค้า: ' + oCust + ')'
     };
   });
+}
 
-  // 5. อัปเดต poItems
-  if (replace) {
-    poItems = newItems;
-  } else {
-    poItems = poItems.concat(newItems);
+async function importMultipleSOsToPO(orderIds, mergeSameItems = true) {
+  const ids = Array.isArray(orderIds) ? orderIds.filter(Boolean) : [orderIds].filter(Boolean);
+  if (!ids.length) {
+    renderPOSOPreview(null);
+    return;
   }
 
-  // 6. แนะนำ / เลือก Supplier อัตโนมัติ (หากยังไม่ได้เลือก)
+  const ordersToImport = [];
+  for (const orderId of ids) {
+    let ord = (_poRecentOrders || []).find(o => o.id === orderId);
+    if (!ord || !ord.order_items || ord.order_items.length === 0) {
+      const { data, error } = await sb.from('orders')
+        .select('id, order_no, order_date, customer_name, total_amount, shipping_status, doc_status, note, customer_po_no, order_items(*)')
+        .eq('id', orderId)
+        .single();
+      if (error || !data) {
+        console.error('importSOToPO error:', error);
+        toast('ไม่สามารถดึงข้อมูล Sales Order บางรายการได้', 'error');
+        continue;
+      }
+      ord = data;
+    }
+    if ((ord.order_items || []).length > 0) ordersToImport.push(ord);
+  }
+
+  if (!ordersToImport.length) {
+    toast('Sales Order ที่เลือกไม่มีรายการสินค้า', 'warning');
+    return;
+  }
+
+  const totalIncomingRows = ordersToImport.reduce((s, o) => s + (o.order_items || []).length, 0);
+  let replace = false;
+  if (poItems && poItems.length > 0) {
+    const soNames = ordersToImport.map(o => o.order_no || ('SO-' + o.id.slice(0, 8))).join(', ');
+    const ans = confirm('ขณะนี้มีรายการสินค้าในใบสั่งซื้อ (PO) อยู่แล้ว ' + poItems.length + ' รายการ\n\n• กด [ ตกลง (OK) ] = เพิ่มสินค้าจาก SO ต่อท้ายรายการเดิม (Append)\n• กด [ ยกเลิก (Cancel) ] = ต้องการแทนที่รายการเดิมทั้งหมด (Replace)');
+    if (!ans) {
+      const confirmReplace = confirm('ยืนยันลบรายการเดิมทั้งหมด และแทนที่ด้วยสินค้าจาก SO "' + soNames + '" (' + totalIncomingRows + ' รายการ)?');
+      if (!confirmReplace) {
+        const sel = document.getElementById('po-so-source');
+        if (sel && ids.length === 1) sel.value = '';
+        return;
+      }
+      replace = true;
+    }
+  }
+
+  if (!productList || productList.length === 0) {
+    const pRes = (allProducts && allProducts.length > 1000) ? { data: allProducts } : await fetchAllProductsChunked();
+    productList = (pRes.data || []).map(normalizeProduct);
+  }
+  const prods = (productList && productList.length) ? productList : (allProducts || []);
+  const cur = document.getElementById('po-currency')?.value || 'THB';
+  const rate = Number(document.getElementById('po-exrate')?.value || 35);
+
+  let mappedItems = ordersToImport.flatMap(ord => _mapOrderItemsToPOItems(ord, prods, cur, rate));
+  if (mergeSameItems && ordersToImport.length > 1) {
+    const mergedMap = new Map();
+    for (const item of mappedItems) {
+      const key = item.product_id
+        ? ('id:' + item.product_id)
+        : ('name:' + (item.product_name || '').trim().toLowerCase());
+      if (mergedMap.has(key)) {
+        const prev = mergedMap.get(key);
+        prev.qty_ordered = Number(prev.qty_ordered || 0) + Number(item.qty_ordered || 0);
+        if (item.internal_note && !prev.internal_note.includes(item.internal_note)) {
+          prev.internal_note = prev.internal_note ? (prev.internal_note + ' | ' + item.internal_note) : item.internal_note;
+        }
+        if ((!prev.unit_cost || Number(prev.unit_cost) <= 0) && item.unit_cost) prev.unit_cost = item.unit_cost;
+      } else {
+        mergedMap.set(key, { ...item });
+      }
+    }
+    mappedItems = Array.from(mergedMap.values());
+  }
+
+  poItems = replace ? mappedItems : poItems.concat(mappedItems);
+
   const supSel = document.getElementById('po-supplier-sel');
   if (supSel && !supSel.value) {
-    const prefSupIds = items.map(it => {
+    const allOrdItems = ordersToImport.flatMap(o => o.order_items || []);
+    const prefSupIds = allOrdItems.map(it => {
       const m = prods.find(p => p.id === it.product_id || (it.sku && p.sku === it.sku));
       return m?.preferred_supplier_id;
     }).filter(Boolean);
@@ -32863,33 +32878,56 @@ async function importSOToPO(orderId) {
     }
   }
 
-  // 7. หมายเหตุ PO
   const noteEl = document.getElementById('po-note');
   if (noteEl) {
-    if (!noteEl.value.trim()) {
-      noteEl.value = 'สั่งซื้อสินค้าตามออเดอร์ ' + oNo + ' (ลูกค้า: ' + oCust + ')';
-    } else if (!noteEl.value.includes(oNo)) {
-      noteEl.value = noteEl.value.trim() + ' / อ้างอิง SO: ' + oNo;
+    for (const ord of ordersToImport) {
+      const oNo = ord.order_no || ('SO-' + ord.id.slice(0, 8));
+      const oCust = ord.customer_name || 'ทั่วไป';
+      if (!noteEl.value.trim()) {
+        noteEl.value = 'สั่งซื้อสินค้าตามออเดอร์ ' + oNo + ' (ลูกค้า: ' + oCust + ')';
+      } else if (!noteEl.value.includes(oNo)) {
+        noteEl.value = noteEl.value.trim() + ' / อ้างอิง SO: ' + oNo;
+      }
     }
   }
 
-  // 8. ซิงก์ค่าใน select dropdown ให้ตรงกับ orderId และแสดงรายการสินค้าใน SO
   const sourceSel = document.getElementById('po-so-source');
-  if (sourceSel && sourceSel.value !== orderId) {
-    sourceSel.value = orderId;
+  if (sourceSel) {
+    sourceSel.value = ordersToImport.length === 1 ? ordersToImport[0].id : '';
   }
-  renderPOSOPreview(ord);
+  renderPOSOPreview(ordersToImport);
 
-  // 9. แสดงผลและคำนวณยอด
   renderPOItems();
   calcPOTotal();
   markUnsavedForm(document.getElementById('modal-po'));
-  toast('ดึงข้อมูลสินค้าจาก ' + oNo + ' สำเร็จ (' + newItems.length + ' รายการ) ✓', 'success');
+  const summaryLabel = ordersToImport.length === 1
+    ? (ordersToImport[0].order_no || 'SO')
+    : `${ordersToImport.length} SO`;
+  toast(`ดึงข้อมูลสินค้าจาก ${summaryLabel} สำเร็จ (${mappedItems.length} รายการ) ✓`, 'success');
+}
+
+async function importSOToPO(orderId) {
+  return importMultipleSOsToPO(orderId ? [orderId] : [], false);
+}
+
+function toggleSOForPOSelection(orderId, checked) {
+  if (!window._selectedSOIdsForPO) window._selectedSOIdsForPO = new Set();
+  if (checked) window._selectedSOIdsForPO.add(orderId);
+  else window._selectedSOIdsForPO.delete(orderId);
+  const count = window._selectedSOIdsForPO.size;
+  const countEl = document.getElementById('po-so-selected-count');
+  if (countEl) countEl.textContent = String(count);
+  const btnEl = document.getElementById('po-so-import-selected-btn');
+  if (btnEl) {
+    btnEl.disabled = count === 0;
+    btnEl.style.opacity = count === 0 ? '0.5' : '1';
+  }
 }
 
 function openSelectSOModalForPO() {
   const existing = document.getElementById('modal-select-so-for-po');
   if (existing) existing.remove();
+  window._selectedSOIdsForPO = new Set();
 
   const modal = document.createElement('div');
   modal.className = 'modal-overlay open';
@@ -32899,7 +32937,7 @@ function openSelectSOModalForPO() {
     <div class="modal" style="max-width:920px;width:95vw;max-height:90vh;display:flex;flex-direction:column">
       <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border)">
         <div style="font-size:15px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:6px">
-          <span>📥 ดึงรายการสินค้าจาก Sales Order (SO) เข้าสู่ใบสั่งซื้อ (PO)</span>
+          <span>📥 ดึงรายการสินค้าจาก Sales Order (SO) เข้าสู่ใบสั่งซื้อ (PO) · เลือกได้หลาย SO</span>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" onclick="this.closest('.modal-overlay').remove()">✕</button>
       </div>
@@ -32917,9 +32955,18 @@ function openSelectSOModalForPO() {
         <div class="loading"><div class="spinner"></div></div>
       </div>
 
-      <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-top:1px solid var(--border)">
-        <div style="font-size:12px;color:var(--text3)">💡 คลิก "📥 ดึงเข้า PO" เพื่อนำรายการสินค้าและจำนวนในออเดอร์เข้าสู่เอกสารใบสั่งซื้อ</div>
-        <button type="button" class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">ปิด</button>
+      <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-top:1px solid var(--border);gap:10px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;font-weight:600">
+          <input type="checkbox" id="po-so-merge-items-chk" checked style="width:16px;height:16px">
+          <span>รวมจำนวนสินค้าชนิดเดียวกันเข้าด้วยกัน (Merge Qty)</span>
+        </label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">ปิด</button>
+          <button type="button" id="po-so-import-selected-btn" class="btn btn-primary" disabled style="opacity:0.5;background:#0284c7;border-color:#0284c7;font-weight:700"
+            onclick="const ids=Array.from(window._selectedSOIdsForPO||[]); const merge=document.getElementById('po-so-merge-items-chk')?.checked!==false; document.getElementById('modal-select-so-for-po')?.remove(); importMultipleSOsToPO(ids, merge);">
+            📥 ดึง SO ที่เลือกเข้า PO (<span id="po-so-selected-count">0</span> ใบ)
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -32987,9 +33034,13 @@ function renderSOListForPO(keyword) {
       </div>`;
     }).join('');
 
+    const isChecked = Boolean(window._selectedSOIdsForPO && window._selectedSOIdsForPO.has(o.id));
     return `
-      <div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,0.03)"
-        onmouseover="this.style.borderColor='#93c5fd';this.style.background='#f8fafc'" onmouseout="this.style.borderColor='var(--border)';this.style.background='#fff'">
+      <div style="background:${isChecked?'#f0f9ff':'#fff'};border:${isChecked?'1.5px solid #0284c7':'1px solid var(--border)'};border-radius:8px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,0.03)"
+        onmouseover="this.style.borderColor='#93c5fd';this.style.background='#f8fafc'" onmouseout="this.style.borderColor=this.querySelector('.po-so-multi-chk')?.checked?'#0284c7':'var(--border)';this.style.background=this.querySelector('.po-so-multi-chk')?.checked?'#f0f9ff':'#fff'">
+        <label style="display:flex;align-items:center;padding-top:2px;cursor:pointer" title="ติ๊กเลือกหลาย SO เพื่อรวมเข้า 1 PO">
+          <input type="checkbox" class="po-so-multi-chk" value="${escapeHTML(o.id)}" ${isChecked?'checked':''} onchange="toggleSOForPOSelection('${o.id}', this.checked)" style="width:18px;height:18px;cursor:pointer">
+        </label>
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span style="font-weight:700;font-size:13.5px;color:#0284c7">📄 ${escapeHTML(oNo)}</span>
@@ -33013,6 +33064,8 @@ function renderSOListForPO(keyword) {
 
 window.openSelectSOModalForPO = openSelectSOModalForPO;
 window.importSOToPO = importSOToPO;
+window.importMultipleSOsToPO = importMultipleSOsToPO;
+window.toggleSOForPOSelection = toggleSOForPOSelection;
 window.loadPOSOSources = loadPOSOSources;
 window.renderSOListForPO = renderSOListForPO;
 
