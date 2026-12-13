@@ -32830,6 +32830,9 @@ function _mapOrderItemsToPOItems(ord, prods, cur, rate) {
     } else if (suppDesc) {
       displayName = suppDesc;
     }
+    if (oNo && !/\[SO:\s*[^\]]+\]/i.test(displayName)) {
+      displayName = `${displayName} [SO: ${oNo}]`;
+    }
     return {
       product_id: it.product_id || master?.id || null,
       product_name: displayName,
@@ -32898,13 +32901,21 @@ async function importMultipleSOsToPO(orderIds, mergeSameItems = true) {
   let mappedItems = ordersToImport.flatMap(ord => _mapOrderItemsToPOItems(ord, prods, cur, rate));
   if (mergeSameItems && ordersToImport.length > 1) {
     const mergedMap = new Map();
+    const extractSOTags = (txt) => {
+      const m = String(txt || '').match(/\[SO:\s*([^\]]+)\]/i);
+      return m ? m[1].split(',').map(s => s.trim()).filter(Boolean) : [];
+    };
     for (const item of mappedItems) {
+      const cleanName = String(item.product_name || '').replace(/\[SO:[^\]]*\]/gi, '').trim();
       const key = item.product_id
         ? ('id:' + item.product_id)
-        : ('name:' + (item.product_name || '').trim().toLowerCase());
+        : ('name:' + cleanName.toLowerCase());
       if (mergedMap.has(key)) {
         const prev = mergedMap.get(key);
         prev.qty_ordered = Number(prev.qty_ordered || 0) + Number(item.qty_ordered || 0);
+        const combinedSOs = Array.from(new Set([...extractSOTags(prev.product_name), ...extractSOTags(item.product_name)]));
+        const prevClean = String(prev.product_name || '').replace(/\[SO:[^\]]*\]/gi, '').trim();
+        prev.product_name = combinedSOs.length ? `${prevClean} [SO: ${combinedSOs.join(', ')}]` : prevClean;
         if (item.internal_note && !prev.internal_note.includes(item.internal_note)) {
           prev.internal_note = prev.internal_note ? (prev.internal_note + ' | ' + item.internal_note) : item.internal_note;
         }
@@ -35696,8 +35707,13 @@ async function viewPO(poId) {
             let displayName = it.product_name || product.sku || '-';
             let soBadgeHTML = '';
             const soMatch = displayName.match(/\[SO:\s*([^\]]+)\]/i);
-            if (soMatch) {
-              soBadgeHTML = '<div style="margin-top:3px"><span class="badge badge-blue font-mono" style="font-size:10px;font-weight:700">📄 SO: '+escapeHTML(soMatch[1])+'</span></div>';
+            let soRefText = soMatch ? soMatch[1].trim() : '';
+            if (!soRefText && it.internal_note) {
+              const noteMatches = [...String(it.internal_note).matchAll(/(?:อ้างอิง\s*SO|SO)\s*:\s*([A-Z0-9-]+)/gi)].map(m => m[1].trim()).filter(Boolean);
+              if (noteMatches.length) soRefText = Array.from(new Set(noteMatches)).join(', ');
+            }
+            if (soRefText) {
+              soBadgeHTML = '<div style="margin-top:3px"><span class="badge badge-blue font-mono" style="font-size:10px;font-weight:700">📄 SO: '+escapeHTML(soRefText)+'</span></div>';
               displayName = displayName.replace(/\[SO:\s*([^\]]+)\]/i, '').trim();
             }
             const itKey = (it.product_id && it.product_id !== '__custom__')
@@ -36654,8 +36670,13 @@ async function printPO(poId) {
     let displayName = it.product_name || product.sku || '-';
     let soPrintHTML = '';
     const soMatch = (it.product_name || '').match(/\[SO:\s*([^\]]+)\]/i);
-    if (soMatch) {
-      soPrintHTML = '<div style="font-size:10px;color:#1e40af;font-weight:600;margin-top:2px">📄 SO: '+escapeHTML(soMatch[1])+'</div>';
+    let soRefText = soMatch ? soMatch[1].trim() : '';
+    if (!soRefText && it.internal_note) {
+      const noteMatches = [...String(it.internal_note).matchAll(/(?:อ้างอิง\s*SO|SO)\s*:\s*([A-Z0-9-]+)/gi)].map(m => m[1].trim()).filter(Boolean);
+      if (noteMatches.length) soRefText = Array.from(new Set(noteMatches)).join(', ');
+    }
+    if (soRefText) {
+      soPrintHTML = '<div style="font-size:10px;color:#1e40af;font-weight:600;margin-top:2px">📄 SO: '+escapeHTML(soRefText)+'</div>';
       displayName = displayName.replace(/\[SO:\s*([^\]]+)\]/i, '').trim();
     }
     let supTHB = getProductSupplierTHB(product);
