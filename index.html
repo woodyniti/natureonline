@@ -19358,7 +19358,7 @@ function productBrandNoteSchemaMessage(error) {
 }
 
 async function saveProduct() {
-  const name = document.getElementById('p-name').value.trim();
+  const name = document.getElementById('p-name').value.trim().toUpperCase();
   if (!name) { toast('กรุณาใส่ชื่อสินค้า','error'); return; }
   const sku  = document.getElementById('p-sku').value.trim();
   const cost = Number(document.getElementById('p-cost').value)||0;
@@ -19814,7 +19814,7 @@ async function updateProduct(id) {
     toast(err.message || 'อัพโหลดรูปสินค้าไม่สำเร็จ', 'error');
     return;
   }
-  const name = document.getElementById('ep-name').value.trim();
+  const name = document.getElementById('ep-name').value.trim().toUpperCase();
   if (!name) { toast('กรุณาใส่ชื่อ','error'); return; }
   const sku  = document.getElementById('ep-sku').value.trim();
 
@@ -55527,7 +55527,7 @@ async function openQuickProductFromOrderItem(triggerEl) {
 }
 
 async function saveQuickProduct() {
-  const name = (document.getElementById('qp-name')?.value || '').trim();
+  const name = (document.getElementById('qp-name')?.value || '').trim().toUpperCase();
   if (!name) { toast('กรุณาระบุชื่อสินค้าค่ะ', 'error'); return; }
 
   let sku = (document.getElementById('qp-sku')?.value || '').trim();
