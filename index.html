@@ -31583,7 +31583,8 @@ async function purchase() {
       <button class="btn btn-secondary btn-sm" onclick="loadPOs()">🔍 ค้นหา</button>
       <button class="btn btn-secondary btn-sm" onclick="clearPOFilter()">📋 ทั้งหมด</button>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin:-5px 0 10px">มุมมองเริ่มต้นรวม PO แบบร่าง/ส่งแล้ว/รับบางส่วนจากทุกเดือน · เมื่อเลือกเดือนหรือปี ตารางจะกรองเฉพาะช่วงนั้น (การ์ดค้างรับยังแสดงทุกเดือน)</div>
+    <div style="font-size:11px;color:var(--text3);margin:-5px 0 10px">มุมมองเริ่มต้นรวม PO แบบร่าง/ส่งแล้ว/รับบางส่วนจากทุกเดือน · เมื่อเลือกวัน เดือน หรือปี ตารางและแดชบอร์ดจะกรองเฉพาะช่วงนั้น (การ์ดค้างรับยังแสดงทุกเดือน)</div>
+    <div id="po-dashboard-cards" style="margin-bottom:12px"></div>
     <div id="po-pending-card" class="po-pending-card" aria-live="polite"><div style="color:#1e40af;font-weight:700">📦 PO ที่ยังไม่รับเข้า · ทุกเดือน</div><div style="font-size:12px;color:#1e40af;margin-top:5px">กำลังตรวจรายการค้างรับ...</div></div>
     <div class="card" id="po-list"><div class="loading"><div class="spinner"></div></div></div>
 
@@ -31872,7 +31873,7 @@ function renderPOPeriodShortcuts() {
   const years = [...yearCounts.keys()].sort((a,b)=>b-a);
   const monthNames = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   const chip = (label,active,action) => `<button type="button" class="po-period-chip${active?' active':''}" aria-pressed="${active}" onclick="${action}">${label}</button>`;
-  container.innerHTML = `<div class="po-period-row"><span class="po-period-label">มุมมอง</span>${chip('เดือนนี้ + PO ค้าง',_poPeriodMode==='default','setPOPeriodDefault()')}${chip('ทั้งหมด',_poPeriodMode==='all','clearPOFilter()')}${_poPeriodMode==='custom'?'<span style="font-size:11px;color:var(--text2)">กำหนดช่วงวันที่เอง</span>':''}</div>`+
+  container.innerHTML = `<div class="po-period-row"><span class="po-period-label">มุมมอง</span>${chip('เดือนนี้ + PO ค้าง',_poPeriodMode==='default','setPOPeriodDefault()')}${chip('📅 วันนี้',_poPeriodMode==='today','setPOPeriodToday()')}${chip('📅 เมื่อวาน',_poPeriodMode==='yesterday','setPOPeriodYesterday()')}${chip('ทั้งหมด',_poPeriodMode==='all','clearPOFilter()')}${_poPeriodMode==='custom'?'<span style="font-size:11px;color:var(--text2)">กำหนดช่วงวันที่เอง</span>':''}</div>`+
     `<div class="po-period-row"><span class="po-period-label">รายปี</span>${years.map(y => chip(`${y} <small>(${yearCounts.get(y)})</small>`,(_poPeriodMode==='year'||_poPeriodMode==='month')&&year===y,`setPOPeriodYear(${y})`)).join('')}</div>`+
     `<div class="po-period-row"><span class="po-period-label">${year}</span>${monthNames.map((name,i) => chip(`${name} <small>(${_poPeriodCounts.get(`${year}-${String(i+1).padStart(2,'0')}`)||0})</small>`,_poPeriodMode==='month'&&_poPeriodYear===year&&_poPeriodMonth===i+1,`setPOPeriodMonth(${year},${i+1})`)).join('')}</div>`;
 }
@@ -31896,6 +31897,24 @@ function setPOPeriodDefault() {
   _poPeriodYear = Number(date.slice(0,4));
   _poPeriodMonth = Number(date.slice(5,7));
   return applyPOPeriodRange(date.slice(0,7)+'-01',date);
+}
+
+function setPOPeriodToday() {
+  const date = pendingPOCardToday();
+  _poPeriodMode = 'today';
+  _poPeriodYear = Number(date.slice(0,4));
+  _poPeriodMonth = Number(date.slice(5,7));
+  return applyPOPeriodRange(date, date);
+}
+
+function setPOPeriodYesterday() {
+  const d = new Date(pendingPOCardToday() + 'T00:00:00');
+  d.setDate(d.getDate() - 1);
+  const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  _poPeriodMode = 'yesterday';
+  _poPeriodYear = d.getFullYear();
+  _poPeriodMonth = d.getMonth() + 1;
+  return applyPOPeriodRange(ymd, ymd);
 }
 
 function setPOPeriodYear(year) {
@@ -31993,7 +32012,7 @@ async function loadPOs() {
     let q = baseQuery();
     if (st) q = q.eq('status', st);
     queries.push(q);
-  } else if (['month','year','custom'].includes(_poPeriodMode)) {
+  } else if (['month','year','custom','today','yesterday'].includes(_poPeriodMode)) {
     let datedQuery = baseQuery();
     if(from) datedQuery=datedQuery.gte('po_date',from);
     if(to) datedQuery=datedQuery.lte('po_date',to);
@@ -32075,9 +32094,134 @@ async function loadPOs() {
   _lastPOFrom = from;
   _lastPOTo = to;
 
+  renderPODashboardCards(rows, from, to);
   updatePOViewToggle();
   renderPOActiveView();
 }
+
+function getPOPeriodDisplayLabel(from, to) {
+  const monthNames = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  if (_poPeriodMode === 'today') return `วันนี้ (${from || pendingPOCardToday()})`;
+  if (_poPeriodMode === 'yesterday') return `เมื่อวาน (${from})`;
+  if (_poPeriodMode === 'month' && _poPeriodYear && _poPeriodMonth) {
+    return `${monthNames[_poPeriodMonth - 1] || ''} ${_poPeriodYear}`;
+  }
+  if (_poPeriodMode === 'year' && _poPeriodYear) return `ปี ${_poPeriodYear}`;
+  if (_poPeriodMode === 'all') return 'ทั้งหมด';
+  if (_poPeriodMode === 'custom') return `${from || '...'} ถึง ${to || '...'}`;
+  return 'เดือนนี้ + PO ค้าง';
+}
+
+function filterPOsBySupplierFromCard(supName) {
+  const searchEl = document.getElementById('po-search');
+  if (!searchEl) return;
+  const nextVal = (searchEl.value || '').trim().toLowerCase() === String(supName || '').trim().toLowerCase() ? '' : supName;
+  searchEl.value = nextVal;
+  loadPOs();
+}
+
+function renderPODashboardCards(rows, from, to) {
+  const el = document.getElementById('po-dashboard-cards');
+  if (!el) return;
+  const list = rows || [];
+  const activeRows = list.filter(po => po.status !== 'cancelled');
+  const cancelledCount = list.length - activeRows.length;
+  const openRows = activeRows.filter(po => ['draft', 'sent', 'ordered', 'partial'].includes(po.status));
+  const receivedRows = activeRows.filter(po => ['received', 'completed'].includes(po.status));
+
+  const sumAmount = (arr) => arr.reduce((s, po) => s + Number(po.total_amount || 0), 0);
+  const sumQty = (arr) => arr.reduce((s, po) => s + (po.purchase_order_items || []).reduce((qs, it) => qs + Number(it.qty_ordered || 0), 0), 0);
+
+  const totalAmount = sumAmount(activeRows);
+  const totalQty = sumQty(activeRows);
+  const openAmount = sumAmount(openRows);
+  const receivedAmount = sumAmount(receivedRows);
+  const periodLabel = getPOPeriodDisplayLabel(from, to);
+
+  const supMap = new Map();
+  activeRows.forEach(po => {
+    const rawName = (po.supplier_name || '').trim() || 'ไม่ระบุ Supplier';
+    const key = rawName.toLowerCase();
+    if (!supMap.has(key)) {
+      supMap.set(key, {
+        name: rawName,
+        poCount: 0,
+        qty: 0,
+        totalTHB: 0,
+        openCount: 0,
+        receivedCount: 0
+      });
+    }
+    const g = supMap.get(key);
+    g.poCount += 1;
+    g.totalTHB += Number(po.total_amount || 0);
+    g.qty += (po.purchase_order_items || []).reduce((qs, it) => qs + Number(it.qty_ordered || 0), 0);
+    if (['received', 'completed'].includes(po.status)) g.receivedCount += 1;
+    else g.openCount += 1;
+  });
+
+  const supGroups = [...supMap.values()].sort((a, b) => b.totalTHB - a.totalTHB || b.poCount - a.poCount);
+  const maxSupAmount = supGroups.length ? Math.max(...supGroups.map(g => g.totalTHB), 1) : 1;
+  const activeSearch = (document.getElementById('po-search')?.value || '').trim().toLowerCase();
+
+  el.innerHTML = `
+    <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;margin-bottom:10px">
+      <div class="stat-card" style="border-left:3.5px solid #0284c7">
+        <div class="stat-label">🛒 การสั่งซื้อทั้งหมด (${escapeHTML(periodLabel)})</div>
+        <div class="stat-value" style="color:#0284c7">${activeRows.length} <span style="font-size:13px;font-weight:500;color:var(--text3)">ใบ</span></div>
+        <div class="stat-sub">รวม ${fmt(totalQty)} ชิ้น${cancelledCount > 0 ? ` · ยกเลิก ${cancelledCount} ใบ` : ''}</div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #0f766e">
+        <div class="stat-label">💰 มูลค่าสั่งซื้อรวม</div>
+        <div class="stat-value text-accent">${fmtB(totalAmount)}</div>
+        <div class="stat-sub">จาก ${supGroups.length} Supplier</div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #d97706">
+        <div class="stat-label">⏳ ค้างรับ / รอดำเนินการ</div>
+        <div class="stat-value" style="color:#d97706">${openRows.length} <span style="font-size:13px;font-weight:500;color:var(--text3)">ใบ</span></div>
+        <div class="stat-sub">มูลค่า ${fmtB(openAmount)}</div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #16a34a">
+        <div class="stat-label">✅ รับเข้าคลังครบแล้ว</div>
+        <div class="stat-value text-green">${receivedRows.length} <span style="font-size:13px;font-weight:500;color:var(--text3)">ใบ</span></div>
+        <div class="stat-sub">มูลค่า ${fmtB(receivedAmount)}</div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:12px 14px;border:1px solid var(--border);background:#fff">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div style="font-size:13.5px;font-weight:700;color:#0f172a">🏢 สรุปการสั่งซื้อแยกตาม Supplier <span style="font-size:12px;font-weight:600;color:#0284c7">(${escapeHTML(periodLabel)})</span></div>
+        <div style="font-size:11.5px;color:var(--text3)">${supGroups.length ? 'คลิกที่ชื่อ Supplier เพื่อกรองตารางด้านล่าง' : 'ไม่มีรายการสั่งซื้อในช่วงเวลานี้'}</div>
+      </div>
+      ${supGroups.length ? `
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px">
+          ${supGroups.map(g => {
+            const pct = totalAmount > 0 ? (g.totalTHB / totalAmount) * 100 : 0;
+            const barW = Math.max(4, Math.round((g.totalTHB / maxSupAmount) * 100));
+            const isSelected = activeSearch && activeSearch === g.name.toLowerCase();
+            return `
+              <button type="button" onclick="filterPOsBySupplierFromCard(${JSON.stringify(g.name).replace(/"/g, '&quot;')})"
+                style="text-align:left;background:${isSelected ? '#eff6ff' : '#f8fafc'};border:${isSelected ? '1.5px solid #0284c7' : '1px solid #e2e8f0'};border-radius:8px;padding:9px 11px;cursor:pointer;transition:all 0.15s">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px">
+                  <span style="font-weight:700;font-size:12.5px;color:#0f172a;line-height:1.35;word-break:break-word">${escapeHTML(g.name)}</span>
+                  <span class="font-mono" style="font-weight:800;font-size:12.5px;color:#0f766e;white-space:nowrap">${fmtB(g.totalTHB)}</span>
+                </div>
+                <div style="height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-bottom:6px">
+                  <div style="height:100%;width:${barW}%;background:linear-gradient(90deg,#0284c7,#0ea5e9);border-radius:999px"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#475569;gap:6px;flex-wrap:wrap">
+                  <span><b>${g.poCount}</b> ใบ · <b>${fmt(g.qty)}</b> ชิ้น (${pct.toFixed(1)}%)</span>
+                  <span>${g.receivedCount > 0 ? `<span style="color:#16a34a;font-weight:600">✓ ${g.receivedCount}</span>` : ''}${g.receivedCount > 0 && g.openCount > 0 ? ' · ' : ''}${g.openCount > 0 ? `<span style="color:#d97706;font-weight:600">⏳ ${g.openCount}</span>` : ''}</span>
+                </div>
+              </button>`;
+          }).join('')}
+        </div>
+      ` : '<div style="font-size:12px;color:var(--text3);padding:6px 0">ยังไม่มีข้อมูลการสั่งซื้อในช่วงเวลาที่เลือก</div>'}
+    </div>`;
+}
+window.setPOPeriodToday = setPOPeriodToday;
+window.setPOPeriodYesterday = setPOPeriodYesterday;
+window.filterPOsBySupplierFromCard = filterPOsBySupplierFromCard;
 
 function renderPOActiveView() {
   const el = document.getElementById('po-list');
