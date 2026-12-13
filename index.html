@@ -9369,9 +9369,9 @@ async function loadOrders() {
             })()}
           </td>
           <td class="col-customer">
-            ${(()=>{ const cCode = resolveCustomerCode(o); return cCode ? `<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}</div>` : ''; })()}
-            ${o.company_name ? `<div style="font-weight:700;color:var(--text);font-size:13.5px">🏢 ${escapeHTML(o.company_name)}${miniCopyBtn(o.company_name, 'บริษัท/ลูกค้า')}</div>` : ''}
-            ${(!o.company_name || (o.customer_name && o.customer_name.trim().toLowerCase() !== o.company_name.trim().toLowerCase() && _normalizeCompName(o.customer_name) !== _normalizeCompName(o.company_name))) ? `<div style="font-weight:${o.company_name?'500':'600'};color:${o.company_name?'var(--text2)':'var(--text)'}">${escapeHTML(o.customer_name||'-')}${miniCopyBtn(o.customer_name, 'ลูกค้า')}</div>` : ''}
+            ${(()=>{ const cCode = resolveCustomerCode(o); return cCode ? `<div style="margin-bottom:2px"><span class="badge" onclick="openCustomerEditFromOrder('${o.id}')" title="คลิกเพื่อแก้ไขข้อมูลลูกค้า (${escapeHTML(cCode)})" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;cursor:pointer">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}</div>` : ''; })()}
+            ${o.company_name ? `<div style="font-weight:700;color:var(--text);font-size:13.5px"><span onclick="openCustomerEditFromOrder('${o.id}')" title="คลิกเพื่อแก้ไขข้อมูลลูกค้า" style="cursor:pointer;border-bottom:1px dashed #94a3b8">🏢 ${escapeHTML(o.company_name)}</span>${miniCopyBtn(o.company_name, 'บริษัท/ลูกค้า')}</div>` : ''}
+            ${(!o.company_name || (o.customer_name && o.customer_name.trim().toLowerCase() !== o.company_name.trim().toLowerCase() && _normalizeCompName(o.customer_name) !== _normalizeCompName(o.company_name))) ? `<div style="font-weight:${o.company_name?'500':'600'};color:${o.company_name?'var(--text2)':'var(--text)'}"><span onclick="openCustomerEditFromOrder('${o.id}')" title="คลิกเพื่อแก้ไขข้อมูลลูกค้า" style="cursor:pointer;border-bottom:1px dashed #94a3b8">${escapeHTML(o.customer_name||'-')}</span>${miniCopyBtn(o.customer_name, 'ลูกค้า')}</div>` : ''}
             ${o.customer_contact ? `<div style="font-size:11px;color:var(--text2);margin-top:1px">👤 ผู้ติดต่อ: ${escapeHTML(o.customer_contact)}${miniCopyBtn(o.customer_contact, 'Contact Person')}</div>` : ''}
             ${(()=>{ const em = (typeof getOrderCustomerEmail === 'function' ? getOrderCustomerEmail(o) : (o.customer_email || '')); return em ? `<div style="font-size:11px;color:#0284c7;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="อีเมล: ${escapeHTML(em)}">✉️ ${escapeHTML(em)}${miniCopyBtn(em, 'อีเมล')}</div>` : ''; })()}
             ${o.customer_username?`<div style="font-size:11px;color:var(--text3)">👤 ${escapeHTML(o.customer_username)}${miniCopyBtn(o.customer_username, 'Username/บัญชี')}</div>`:''}
@@ -47665,6 +47665,58 @@ function openEditCustomerModal(id) {
   renderCustomerModal('✏️ แก้ไขข้อมูลลูกค้า: ' + c.name, c);
 }
 
+async function openCustomerEditFromOrder(orderId) {
+  let ord = (typeof allOrders !== 'undefined' && Array.isArray(allOrders))
+    ? allOrders.find(o => o.id === orderId)
+    : null;
+  if (!ord && typeof sb !== 'undefined') {
+    try {
+      const { data } = await sb.from('orders').select('*').eq('id', orderId).maybeSingle();
+      if (data) ord = data;
+    } catch(e) {}
+  }
+  if (!ord) {
+    toast('ไม่พบข้อมูลออเดอร์', 'error');
+    return;
+  }
+  await ensureCustomersLoaded();
+  const list = _allCustomers || [];
+  const cCode = (typeof resolveCustomerCode === 'function' ? resolveCustomerCode(ord) : '').trim().toLowerCase();
+  const cName = String(ord.customer_name || '').trim().toLowerCase();
+  const cComp = String(ord.company_name || '').trim().toLowerCase();
+  const cTax = String(ord.tax_id || '').replace(/\D+/g, '');
+
+  let matched = (ord.customer_id ? list.find(c => c.id === ord.customer_id) : null)
+    || (cCode ? list.find(c => String(c.code || '').trim().toLowerCase() === cCode) : null)
+    || (cTax.length >= 10 ? list.find(c => String(c.tax_id || '').replace(/\D+/g, '') === cTax) : null)
+    || (typeof findCustomerClubData === 'function' ? findCustomerClubData(ord) : null)
+    || (cComp ? list.find(c => String(c.name || '').trim().toLowerCase() === cComp) : null)
+    || (cName ? list.find(c => String(c.name || '').trim().toLowerCase() === cName) : null);
+
+  if (matched && matched.id) {
+    openEditCustomerModal(matched.id);
+    return;
+  }
+
+  _editingCustomerId = null;
+  const prefillName = (ord.company_name || ord.customer_name || '').trim();
+  const prefillEmail = typeof getOrderCustomerEmail === 'function' ? getOrderCustomerEmail(ord) : (ord.customer_email || '');
+  toast('ยังไม่พบลูกค้านี้ในฐานข้อมูล — เปิดฟอร์มเพิ่มลูกค้าใหม่ให้แล้ว', 'info');
+  renderCustomerModal('➕ เพิ่มลูกค้าใหม่ลงฐานข้อมูล: ' + (prefillName || 'ลูกค้า'), {
+    name: prefillName,
+    customer_type: ord.company_name ? 'company' : 'individual',
+    customer_tier: 'retail',
+    tax_id: ord.tax_id || '',
+    branch_code: ord.branch_code || '',
+    contact_name: ord.customer_contact || '',
+    phone: ord.customer_phone || '',
+    email: prefillEmail || '',
+    billing_address: ord.billing_address || '',
+    shipping_address: ord.customer_address || ''
+  });
+}
+window.openCustomerEditFromOrder = openCustomerEditFromOrder;
+
 function _normThaiText(s) {
   return String(s || '').replace(/\u0E4D\u0E32/g, '\u0E33').trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -47989,6 +48041,8 @@ async function saveCustomerData() {
     }
     closeModal('modal-dynamic');
     await loadCRMData(true);
+    if (typeof loadOrderCustomerList === 'function') loadOrderCustomerList().catch(()=>{});
+    if (document.getElementById('ord-table') && typeof loadOrders === 'function') loadOrders();
   } catch(e) {
     toast('บันทึกไม่สำเร็จ: ' + e.message, 'error');
   }
@@ -48298,6 +48352,8 @@ async function saveTierPricingData() {
     toast('บันทึกราคาพิเศษเรียบร้อย ✓', 'success');
     closeModal('modal-dynamic');
     await loadCRMData(true);
+    if (typeof loadOrderCustomerList === 'function') loadOrderCustomerList().catch(()=>{});
+    if (document.getElementById('ord-table') && typeof loadOrders === 'function') loadOrders();
     switchCRMTab('pricing');
   } catch(e) {
     toast('บันทึกไม่สำเร็จ: ' + e.message, 'error');
@@ -48854,6 +48910,8 @@ async function saveAdjustPoints(customerId, pointsDelta, reason, txType = 'adjus
     toast(`ปรับแต้มสมาชิก ${c.name} สำเร็จ (${pts > 0 ? '+' : ''}${pts} แต้ม)`, 'success');
     closeModal('modal-dynamic');
     await loadCRMData(true);
+    if (typeof loadOrderCustomerList === 'function') loadOrderCustomerList().catch(()=>{});
+    if (document.getElementById('ord-table') && typeof loadOrders === 'function') loadOrders();
     if (_crmTab === 'points') renderMechanicClubPointsTab();
   } catch(err) {
     console.error('saveAdjustPoints error:', err);
