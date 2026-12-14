@@ -37,8 +37,8 @@
 })();
 
 // ── Aggressive Cache Cleaner & Service Worker Unregister ──
-const CURRENT_APP_VERSION = 'sealthai-v4.17.0';
-const DISPLAY_APP_VERSION = 'v4.17.0';
+const CURRENT_APP_VERSION = 'sealthai-v5.1.0';
+const DISPLAY_APP_VERSION = 'v5.1.0';
 
 if ('caches' in window) {
   caches.keys().then(keys => {
@@ -1882,7 +1882,7 @@ th.sortable.desc::after { content:' ↓'; color:var(--accent); }
         <div class="flex-center gap-2">
           <button class="hamburger" onclick="toggleSidebar()">☰</button>
           <div class="topbar-title" id="page-title">Dashboard</div>
-          <span onclick="openChangelogModal()" title="คลิกเพื่อดูบันทึกประวัติการอัปเดตระบบ (v4.17.0)" style="cursor:pointer;background:#e0f2fe;color:#0284c7;font-weight:800;padding:2px 8px;border-radius:6px;font-size:11px;font-family:var(--mono);border:1px solid #bae6fd;white-space:nowrap;margin-left:4px">v4.17.0 🚀</span>
+          <span onclick="openChangelogModal()" title="คลิกเพื่อดูบันทึกประวัติการอัปเดตระบบ (v5.1.0)" style="cursor:pointer;background:#e0f2fe;color:#0284c7;font-weight:800;padding:2px 8px;border-radius:6px;font-size:11px;font-family:var(--mono);border:1px solid #bae6fd;white-space:nowrap;margin-left:4px">v5.1.0 🚀</span>
           <a href="app.html" style="text-decoration:none;display:inline-flex;align-items:center;gap:5px;background:#2563eb;color:#ffffff;font-weight:700;padding:5px 12px;border-radius:8px;font-size:12px;box-shadow:0 1px 3px rgba(37,99,235,0.3);margin-left:8px;" title="เปิดระบบใหม่ Smart Seal Search & Counter POS v5.0">
             <span>🚀 เปิดระบบใหม่ v5.0 (Smart Seal &amp; POS)</span>
           </a>
@@ -55810,7 +55810,13 @@ function openChangelogModal() {
   }
 
   const logs = [
-    { v:'4.17.0', date:'2026-11-28', badge:'Latest', color:'#16a34a', bg:'#dcfce7', title:'เปิดดูรายการสินค้าใน PO จากหน้ารายละเอียดค่าใช้จ่าย Supplier (supplierWeeklyExpense) แบบหน้าต่างซ้อน (Layered Modal)', items:[
+    { v:'5.1.0', date:'2026-12-14', badge:'Latest', color:'#16a34a', bg:'#dcfce7', title:'อัปเกรดระบบขาย–จัดซื้อ–สต๊อกเต็มรูปแบบ (Down Payment, Multi-SO PO, PO Dashboard, Collapsible Orders, Website Channel)', items:[
+      '💰 <b>เงินมัดจำ (Down Payment) ใน Sales Order:</b> กรอกยอดมัดจำ, คำนวณยอดคงเหลืออัตโนมัติ และเลือกพิมพ์ใบเสร็จเงินมัดจำ หรือใบเสร็จยอดเต็มเมื่อชำระครบ',
+      '📊 <b>Purchase Dashboard Cards & Multi-SO PO:</b> การ์ดสรุปยอดสั่งซื้อรวมและแยกตาม Supplier รายวัน/เดือน/ปี, ดึงหลาย SO เข้า 1 PO พร้อมแสดงรายการสินค้าใน SO, และแก้ไข PO สถานะ Ordered/Partial ได้',
+      '📦 <b>รายการออเดอร์ & สินค้า:</b> ย่อ/ขยายรายการสินค้าในออเดอร์ (เริ่มต้นแบบย่อ), ไฮไลต์สีแดงเมื่อ Customer Ref. ซ้ำ, คลิกชื่อ/รหัสลูกค้าเพื่อแก้ไขทันที, เพิ่มช่องทางขาย Website, แสดงสต๊อกโรงงาน, และปรับชื่อสินค้าเป็นตัวพิมพ์ใหญ่ทั้งหมด',
+      '📱 <b>Mobile UX & Copy Confirm:</b> จัดเรียงปุ่มสร้างใหม่ขึ้นตำแหน่งแรกบนมือถือ และยืนยันทุกครั้งก่อนคัดลอกที่อยู่ออกบิล/จัดส่ง'
+    ]},
+    { v:'4.17.0', date:'2026-11-28', badge:'Stable', color:'#0284c7', bg:'#e0f2fe', title:'เปิดดูรายการสินค้าใน PO จากหน้ารายละเอียดค่าใช้จ่าย Supplier (supplierWeeklyExpense) แบบหน้าต่างซ้อน (Layered Modal)', items:[
       '🛒 <b>ดูรายการสินค้าใน PO แบบหน้าต่างซ้อน (Layered Modal):</b> ในหน้ารายละเอียดค่าใช้จ่าย Supplier รายสัปดาห์ (modal-sw-detail) สามารถคลิกที่เลขที่ PO หรือกดปุ่ม <b>[🔍 ดูสินค้า]</b> เพื่อเปิดดูรายการสินค้าที่ซื้อใน PO ใบนั้นได้ทันที',
       '🪟 <b>ไม่ต้องปิดหน้าต่างเดิม (Multi-Layer Workflow):</b> หน้าต่าง PO จะเปิดซ้อนทับขึ้นมาด้านบน และเมื่อตรวจดูเสร็จแล้วกดปิด จะกลับมายังหน้ารายละเอียดค่าใช้จ่ายเดิมได้ทันทีโดยไม่ต้องเริ่มค้นหาใหม่',
       '🛡️ <b>Standalone PO Modal In DOM:</b> ระบบรองรับการเปิดดู PO จากทุกหน้าในระบบ แม้ไม่ได้เปิดหน้าจัดซื้อ (Purchase) ไว้ล่วงหน้า'
