@@ -9,6 +9,7 @@ export interface LabelOptions {
   includePrice: boolean;
   includeVat: boolean;
   includeBarcode: boolean;
+  includeBrand?: boolean;
   copies?: number;
 }
 
@@ -103,6 +104,7 @@ export class LabelGenerator {
     const priceFormatted = Number(p.sell_price || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 });
     const vatLabel = options.includeVat ? ' (Inc. VAT)' : '';
 
+    const includeBrand = options.includeBrand === true;
     const brand = escapeHTML(p.brand || 'SEALTHAI');
     const material = escapeHTML(p.material || 'NBR');
     const sealType = escapeHTML(p.seal_type || 'SEAL');
@@ -112,7 +114,7 @@ export class LabelGenerator {
     return `
       <div class="seal-label-card label-size-${options.size.toLowerCase()}">
         <div class="label-header">
-          <div class="brand-badge">${brand}</div>
+          ${includeBrand ? `<div class="brand-badge">${brand}</div>` : ''}
           <div class="material-badge">${material}</div>
           <div class="type-badge">${sealType}</div>
         </div>

@@ -8,6 +8,7 @@ export class LabelModal {
   private labelCopies = 1;
   private labelIncludePrice = true;
   private labelIncludeVat = true;
+  private labelIncludeBrand = false;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -37,7 +38,8 @@ export class LabelModal {
       size: this.labelSize,
       includePrice: this.labelIncludePrice,
       includeVat: this.labelIncludeVat,
-      includeBarcode: true
+      includeBarcode: true,
+      includeBrand: this.labelIncludeBrand
     });
 
     content.innerHTML = `
@@ -66,6 +68,10 @@ export class LabelModal {
               <input type="checkbox" id="modal-label-vat" ${this.labelIncludeVat ? 'checked' : ''} />
               <span>ระบุ (Inc. VAT)</span>
             </label>
+            <label style="font-size: 12px; display: flex; align-items: center; gap: 6px;">
+              <input type="checkbox" id="modal-label-brand" ${this.labelIncludeBrand ? 'checked' : ''} />
+              <span>แสดงยี่ห้อ (Brand)</span>
+            </label>
           </div>
         </div>
 
@@ -80,12 +86,14 @@ export class LabelModal {
     const copiesInput = content.querySelector<HTMLInputElement>('#modal-label-copies');
     const priceCheck = content.querySelector<HTMLInputElement>('#modal-label-price');
     const vatCheck = content.querySelector<HTMLInputElement>('#modal-label-vat');
+    const brandCheck = content.querySelector<HTMLInputElement>('#modal-label-brand');
 
     const updatePreview = () => {
       this.labelSize = (sizeSelect?.value as LabelSize) || 'SMALL_BAG';
       this.labelCopies = Math.min(100, Math.max(1, parseInt(copiesInput?.value || '1', 10) || 1));
       this.labelIncludePrice = priceCheck?.checked || false;
       this.labelIncludeVat = vatCheck?.checked || false;
+      this.labelIncludeBrand = brandCheck?.checked || false;
 
       const previewBox = content.querySelector('#label-live-preview');
       if (previewBox && this.labelProduct) {
@@ -93,7 +101,8 @@ export class LabelModal {
           size: this.labelSize,
           includePrice: this.labelIncludePrice,
           includeVat: this.labelIncludeVat,
-          includeBarcode: true
+          includeBarcode: true,
+          includeBrand: this.labelIncludeBrand
         });
       }
     };
@@ -102,25 +111,40 @@ export class LabelModal {
     copiesInput?.addEventListener('input', updatePreview);
     priceCheck?.addEventListener('change', updatePreview);
     vatCheck?.addEventListener('change', updatePreview);
+    brandCheck?.addEventListener('change', updatePreview);
   }
 
   private bindGlobalButtons(): void {
-    this.container.querySelector('#btn-close-label-modal')?.addEventListener('click', () => this.close());
-    this.container.querySelector('#btn-cancel-label')?.addEventListener('click', () => this.close());
+    // Use event delegation on container because CounterView renders #label-modal after instantiating LabelModal
+    this.container.addEventListener('click', (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
 
-    this.container.querySelector('#btn-do-print-label')?.addEventListener('click', () => {
-      if (!this.labelProduct) return;
-      const copies = this.labelCopies;
-      const singleLabel = LabelGenerator.renderLabelHTML(this.labelProduct, {
-        size: this.labelSize,
-        includePrice: this.labelIncludePrice,
-        includeVat: this.labelIncludeVat,
-        includeBarcode: true
-      });
+      if (target.closest('#btn-close-label-modal') || target.closest('#btn-cancel-label')) {
+        this.close();
+        return;
+      }
 
-      const allLabels = Array(copies).fill(singleLabel).join('\n');
-      LabelGenerator.printLabels(allLabels, `Label - ${this.labelProduct.sku}`);
-      this.close();
+      if (target.id === 'label-modal') {
+        this.close();
+        return;
+      }
+
+      if (target.closest('#btn-do-print-label')) {
+        if (!this.labelProduct) return;
+        const copies = this.labelCopies;
+        const singleLabel = LabelGenerator.renderLabelHTML(this.labelProduct, {
+          size: this.labelSize,
+          includePrice: this.labelIncludePrice,
+          includeVat: this.labelIncludeVat,
+          includeBarcode: true,
+          includeBrand: this.labelIncludeBrand
+        });
+
+        const allLabels = Array(copies).fill(singleLabel).join('\n');
+        LabelGenerator.printLabels(allLabels, `Label - ${this.labelProduct.sku}`);
+        this.close();
+      }
     });
   }
 }
