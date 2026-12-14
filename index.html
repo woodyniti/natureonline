@@ -18700,8 +18700,12 @@ function renderProductTable(prods, requestedPage = 1) {
             'ร้าน: <b style="color:'+(stInhouse<0?'#ef4444':stInhouse>0?'var(--green)':'inherit')+'">'+fmt(stInhouse)+'</b>' +
             (virtualKit > 0 ? ' · <b style="color:#7c3aed" title="จัดชุดได้จากชิ้นส่วนในสต๊อก ไม่ใช่กล่องกายภาพ">จัดชุดได้: '+fmt(virtualKit)+'</b>' : '') +
             (stEcoseal > 0 ? ' · Eco: <b style="color:var(--blue)">'+fmt(stEcoseal)+'</b>' : '') +
-            (Number(p.factory_stock || 0) > 0 ? ' · รง: <b style="color:#d97706" title="สต็อกโรงงาน / Supplier พร้อมขาย">'+fmt(p.factory_stock)+'</b>' : '') +
             (stockVal > 0 ? ' · <span class="text-amber">'+fmtB(stockVal)+'</span>' : '') +
+          '</div>' +
+          '<div style="margin-top:3px">' +
+            (Number(p.factory_stock || 0) > 0
+              ? '<span style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;display:inline-block" title="สต็อกคงเหลือของโรงงาน / Supplier พร้อมสั่ง">🏭 โรงงาน: '+fmt(p.factory_stock)+'</span>'
+              : '<span style="background:#f8fafc;color:#94a3b8;border:1px solid #e2e8f0;font-size:10px;padding:1px 6px;border-radius:5px;display:inline-block" title="สต็อกคงเหลือของโรงงาน / Supplier">🏭 โรงงาน: 0</span>') +
           '</div>' +
         '</td>' +
         // Col 5: รอเข้า PO
@@ -18789,6 +18793,10 @@ function renderProductTable(prods, requestedPage = 1) {
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">คงเหลือ 🔍</div>
           <div class="font-mono ${lowStock?'text-red':'text-green'}" style="font-size:13px;font-weight:600">${fmt(effectiveStock)}${lowStock?' ⚠️':''}</div>
           ${getProductBom(p) && effectiveStock > Number(p.stock_qty||0) ? '<div style="font-size:9px;color:#7c3aed">รวมจัดชุดจากชิ้นส่วน</div>' : ''}
+        </div>
+        <div style="background:${Number(p.factory_stock||0)>0?'#fffbeb':'var(--bg4)'};border:${Number(p.factory_stock||0)>0?'1px solid #fde68a':'none'};border-radius:7px;padding:6px;text-align:center" title="สินค้าคงเหลือของโรงงาน / Supplier">
+          <div style="font-size:10px;color:#92400e;margin-bottom:2px">🏭 โรงงาน</div>
+          <div class="font-mono" style="font-size:13px;font-weight:700;color:${Number(p.factory_stock||0)>0?'#d97706':'var(--text3)'}">${fmt(Number(p.factory_stock||0))}</div>
         </div>
         <div style="background:var(--bg4);border-radius:7px;padding:6px;text-align:center;cursor:pointer" onclick="viewProductInventoryPosting('${p.id}')" title="คลิกเพื่อดู PO รอรับเข้า">
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">รอเข้า PO</div>
