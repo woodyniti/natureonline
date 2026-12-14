@@ -1700,6 +1700,7 @@ th.sortable.desc::after { content:' ↓'; color:var(--accent); }
 .ch-line { background: rgba(0,185,0,0.1); color: #15803d; }
 .ch-tiktok { background: rgba(124,58,237,0.1); color: #6d28d9; }
 .ch-thaimart { background: rgba(13,148,136,0.12); color: #0f766e; }
+.ch-website { background: rgba(2,132,199,0.12); color: #0369a1; }
 .ch-offline { background: rgba(217,119,6,0.1); color: #b45309; }
 .ch-other { background: var(--bg3); color: var(--text2); }
 
@@ -4610,8 +4611,9 @@ function orderChannelLogoHTML(ch) {
 }
 
 function channelBadge(ch, withOrderLogo=false) {
-  const map = { Facebook:'ch-facebook', Shopee:'ch-shopee', Lazada:'ch-lazada', LINE:'ch-line', TikTok:'ch-tiktok', Thaimart:'ch-thaimart', Offline:'ch-offline' };
-  return `<span class="badge ${map[ch]||'ch-other'}${withOrderLogo?' order-channel-badge':''}">${withOrderLogo?orderChannelLogoHTML(ch):''}${escapeHTML(ch||'-')}</span>`;
+  const map = { Facebook:'ch-facebook', Shopee:'ch-shopee', Lazada:'ch-lazada', LINE:'ch-line', TikTok:'ch-tiktok', Thaimart:'ch-thaimart', Website:'ch-website', Offline:'ch-offline' };
+  const icon = ch === 'Website' ? '🌐 ' : '';
+  return `<span class="badge ${map[ch]||'ch-other'}${withOrderLogo?' order-channel-badge':''}">${withOrderLogo?orderChannelLogoHTML(ch):''}${icon}${escapeHTML(ch||'-')}</span>`;
 }
 
 function shippingBadge(s) {
@@ -8500,7 +8502,7 @@ async function orders() {
       <select id="ord-channel">
         <option value="">ทุกช่องทาง</option>
         <option>Facebook</option><option>Shopee</option><option>Lazada</option><option>LINE</option>
-        <option>TikTok</option><option>Thaimart</option><option>Offline</option><option>อื่นๆ</option>
+        <option>TikTok</option><option>Thaimart</option><option>Website</option><option>Offline</option><option>อื่นๆ</option>
       </select>
       <select id="ord-doc-status" style="background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px">
         <option value="">ทุกสถานะ</option>
@@ -8586,7 +8588,7 @@ async function orders() {
                   <div style="display:flex;gap:6px;align-items:center">
                     <select id="o-channel" onchange="syncOrderRefRequirement()" style="width:100%;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;color:var(--text);font-size:13px;font-weight:600">
                       <option>Facebook</option><option selected>Shopee</option><option>Lazada</option><option>LINE</option>
-                      <option>TikTok</option><option>Thaimart</option><option>Offline</option><option>อื่นๆ</option>
+                      <option>TikTok</option><option>Thaimart</option><option>Website</option><option>Offline</option><option>อื่นๆ</option>
                     </select>
                     <span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;padding:0 4px">THB (฿)</span>
                   </div>
@@ -13413,7 +13415,7 @@ async function viewOrder(orderId) {
               <span class="sap-field-label">Channel / Cur.</span>
               <div style="display:flex;gap:6px;align-items:center">
                 <select id="ed-ch" onchange="updateEditTotal()" style="${sStyle};font-weight:600">
-                  ${['Facebook','Shopee','Lazada','LINE','TikTok','Thaimart','Offline','อื่นๆ'].map(ch=>`<option ${order.channel===ch?'selected':''}>${ch}</option>`).join('')}
+                  ${['Facebook','Shopee','Lazada','LINE','TikTok','Thaimart','Website','Offline','อื่นๆ'].map(ch=>`<option ${order.channel===ch?'selected':''}>${ch}</option>`).join('')}
                 </select>
                 <span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;padding:0 4px">THB (฿)</span>
               </div>
@@ -26130,7 +26132,7 @@ async function quotations() {
                   <div style="display:flex;gap:6px;align-items:center">
                     <select id="qt-channel">
                       <option>Facebook</option><option>Shopee</option><option>Lazada</option><option selected>LINE</option>
-                      <option>TikTok</option><option>Thaimart</option><option>Offline</option><option>อื่นๆ</option>
+                      <option>TikTok</option><option>Thaimart</option><option>Website</option><option>Offline</option><option>อื่นๆ</option>
                     </select>
                     <span style="font-size:11.5px;font-weight:700;color:#64748b;white-space:nowrap;padding:0 4px">THB (฿)</span>
                   </div>
