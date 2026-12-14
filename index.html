@@ -31414,9 +31414,13 @@ function getPOSupplierRef(po) {
 
 function getCleanPONote(note) {
   if (!note) return '';
-  return note
-    .replace(/(?:<!--|\[)PO_META:[\s\S]*?(?:-->|\])/gi, '')
-    .replace(/(?:<!--|\[)PO_ITEM_NOTES:(\{.*?\})(?:-->|\])/gi, '')
+  return String(note)
+    .replace(/<!--PO_META:[\s\S]*?-->/gi, '')
+    .replace(/\[PO_META:\{[\s\S]*?\}\]/gi, '')
+    // Clean any previously leaked PO_META JSON fragments caused by inner [SO: ...] brackets
+    .replace(/[\s/]*",?"qty":[\s\S]*?\}\]\s*\}-->/gi, '')
+    .replace(/<!--PO_ITEM_NOTES:[\s\S]*?-->/gi, '')
+    .replace(/\[PO_ITEM_NOTES:\{[\s\S]*?\}\]/gi, '')
     .replace(/\[(?:สกุลเงิน|currency):[^\]]+\]/gi, '')
     .replace(/\[(?:Supplier\s*Ref|Ref\s*No|Supplier\s*Ref\s*No|Ref):[^\]]+\]/gi, '')
     .replace(/\[PO (?:Discount|Shipping) THB:\s*[\d.]+\]/gi, '')
