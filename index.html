@@ -2182,6 +2182,7 @@ function canSee(page) {
   if (page === 'employeeLoans' && (perms?.employees || perms?.expenses || perms?.finance || perms?.sales || perms?.orders)) return true;
   if (page === 'gratuity' && (perms?.expenses || perms?.finance || perms?.sales || perms?.orders)) return true;
   if (page === 'chinaImport' && perms?.purchase) return true;
+  if (page === 'enquiry' && (perms?.purchase || perms?.orders || perms?.sales || perms?.products)) return true;
   if (page === 'supplierWeeklyExpense' && (perms?.purchase || perms?.expenses || perms?.finance)) return true;
   if (page === 'marketplace' && (perms?.orders || perms?.sales)) return true;
   if (page === 'customers' && (perms?.customers || perms?.orders || perms?.sales)) return true;
@@ -2220,6 +2221,7 @@ function renderSidebar() {
 
     {section: '🛒 งานซื้อ', accent: true},
     {page:'suppliers',  icon:'🏢', label: t('nav.suppliers')},
+    {page:'enquiry',    icon:'❓', label: 'Enquiry (สอบถามราคา)'},
     {page:'chinaImport', icon:'🚢', label: 'นำเข้าสินค้า (China Import)'},
     {page:'purchase',   icon:'📝', label: 'Purchase Order (PO)'},
     {page:'supplierWeeklyExpense', icon:'🎁', label: 'ค่าสินน้ำใจ & เงินพิเศษ Supplier'},
@@ -3321,7 +3323,7 @@ function showPage(page) {
   document.querySelectorAll('.mob-nav-item[data-page]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.page === page);
   });
-  const pages = { aiIntelligence, customers, marketplace, ownerDashboard, dashboard, monthly, shopee, shopeeSummary: window.shopeeSummary || (typeof shopeeSummary !== 'undefined' ? shopeeSummary : null), lazadaSummary: window.lazadaSummary || (typeof lazadaSummary !== 'undefined' ? lazadaSummary : null), taxAnalysis: window.taxAnalysis || (typeof taxAnalysis !== 'undefined' ? taxAnalysis : null), orders, quotations, expenses, gratuity, finance, products, stockPlanning, chinaImport, stock, categories, employees, employeeLoans, suppliers, purchase, supplierWeeklyExpense, apinvoice, arinvoice, goodsreturn, users, settings, contentstudio };
+  const pages = { aiIntelligence, customers, marketplace, ownerDashboard, dashboard, monthly, shopee, shopeeSummary: window.shopeeSummary || (typeof shopeeSummary !== 'undefined' ? shopeeSummary : null), lazadaSummary: window.lazadaSummary || (typeof lazadaSummary !== 'undefined' ? lazadaSummary : null), taxAnalysis: window.taxAnalysis || (typeof taxAnalysis !== 'undefined' ? taxAnalysis : null), orders, quotations, expenses, gratuity, finance, products, stockPlanning, enquiry, chinaImport, stock, categories, employees, employeeLoans, suppliers, purchase, supplierWeeklyExpense, apinvoice, arinvoice, goodsreturn, users, settings, contentstudio };
   if (pages[page]) return pages[page]();
 }
 
@@ -31002,6 +31004,488 @@ function exportStockPlanningCSV() {
   URL.revokeObjectURL(url);
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+// ENQUIRY MODULE (Customer Price / Sourcing Enquiry -> Open PO)
+// ═══════════════════════════════════════════════════════════════
+let _allEnquiries = [];
+let _enquiryUseLocalFallback = false;
+let _editingEnquiryId = null;
+let _enquiryModalItems = [];
+
+const ENQUIRY_STATUSES = [
+  { key: 'pending',      label: '⏳ รอเช็กราคา',             bg: '#fef3c7', color: '#92400e', border: '#fde68a' },
+  { key: 'quoted',       label: '💬 ได้ราคาแล้ว · พร้อมเปิด PO', bg: '#dcfce7', color: '#166534', border: '#86efac' },
+  { key: 'converted_po', label: '🛒 เปิด PO แล้ว',             bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' },
+  { key: 'cancelled',    label: '❌ ยกเลิก',                  bg: '#fee2e2', color: '#991b1b', border: '#fecaca' }
+];
+
+function _enquiryLocalKey() {
+  return 'sealthai_enquiries_' + (currentShop?.id || 'default');
+}
+
+function _readLocalEnquiries() {
+  try {
+    const raw = localStorage.getItem(_enquiryLocalKey());
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function _writeLocalEnquiries(list) {
+  try {
+    localStorage.setItem(_enquiryLocalKey(), JSON.stringify(list || []));
+  } catch (e) {}
+}
+
+function _enquiryStatusBadge(statusKey) {
+  const st = ENQUIRY_STATUSES.find(s => s.key === statusKey) || ENQUIRY_STATUSES[0];
+  return `<span class="badge" style="background:${st.bg};color:${st.color};border:1px solid ${st.border};font-weight:700;font-size:11px">${st.label}</span>`;
+}
+
+function _generateEnquiryNo() {
+  const d = today().replace(/-/g, '');
+  const prefix = `ENQ-${d}-`;
+  const maxSeq = (_allEnquiries || []).reduce((mx, e) => {
+    const m = String(e.enquiry_no || '').match(new RegExp('^' + prefix + '(\\d+)$'));
+    return m ? Math.max(mx, Number(m[1])) : mx;
+  }, 0);
+  return prefix + String(maxSeq + 1).padStart(4, '0');
+}
+
+async function loadEnquiriesData() {
+  if (!currentShop?.id) return [];
+  try {
+    const { data, error } = await sb.from('enquiries')
+      .select('*')
+      .eq('shop_id', currentShop.id)
+      .order('enquiry_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    _enquiryUseLocalFallback = false;
+    _allEnquiries = (data || []).map(e => ({
+      ...e,
+      items: Array.isArray(e.items) ? e.items : []
+    }));
+  } catch (err) {
+    _enquiryUseLocalFallback = true;
+    _allEnquiries = _readLocalEnquiries();
+  }
+  return _allEnquiries;
+}
+
+async function enquiry() {
+  document.getElementById('topbar-actions').innerHTML =
+    `<button class="btn btn-primary btn-sm" onclick="openEnquiryModal()">+ สร้าง Enquiry ใหม่</button> <button class="btn btn-secondary btn-sm" onclick="showPage('purchase')">📝 ไปหน้า PO</button>`;
+
+  setContent(`
+    <div id="enq-storage-banner" style="display:none;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#92400e">
+      💡 <b>โหมดบันทึกในเครื่อง (Local Storage):</b> ยังไม่ได้สร้างตาราง <code>enquiries</code> บน Supabase (ระบบบันทึกและใช้งานได้ปกติในเครื่องนี้ · หากต้องการซิงค์ข้ามเครื่องให้นำไฟล์ <code>supabase_enquiries.sql</code> ไปรันใน Supabase SQL Editor)
+    </div>
+    <div id="enq-stats" class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px"></div>
+    <div class="filter-bar" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <input type="text" id="enq-search" placeholder="🔍 ค้นหาเลข Enquiry / ลูกค้า / สินค้า / Supplier..." oninput="renderEnquiryList()" style="flex:1;min-width:220px;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:6px 10px;font-size:13px">
+      <select id="enq-status-filter" onchange="renderEnquiryList()" style="background:#fff;border:1px solid var(--border2);border-radius:6px;padding:6px 10px;font-size:13px">
+        <option value="">ทุกสถานะ</option>
+        ${ENQUIRY_STATUSES.map(s => `<option value="${s.key}">${s.label}</option>`).join('')}
+      </select>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('enq-search').value='';document.getElementById('enq-status-filter').value='';renderEnquiryList()">📋 ทั้งหมด</button>
+    </div>
+    <div id="enq-list" style="margin-top:10px"><div class="loading"><div class="spinner"></div></div></div>
+  `);
+
+  await Promise.all([
+    loadEnquiriesData(),
+    typeof ensureSuppliersLoaded === 'function' ? ensureSuppliersLoaded() : Promise.resolve(),
+    (!allProducts || allProducts.length < 100) ? fetchAllProductsChunked().then(r => { if (r?.data?.length) allProducts = r.data.map(normalizeProduct); }) : Promise.resolve(),
+    typeof loadOrderCustomerList === 'function' ? loadOrderCustomerList().catch(()=>{}) : Promise.resolve()
+  ]);
+
+  const banner = document.getElementById('enq-storage-banner');
+  if (banner) banner.style.display = _enquiryUseLocalFallback ? 'block' : 'none';
+  renderEnquiryList();
+}
+
+function renderEnquiryList() {
+  const statsEl = document.getElementById('enq-stats');
+  const listEl = document.getElementById('enq-list');
+  if (!listEl) return;
+
+  const list = _allEnquiries || [];
+  const pendingCount = list.filter(e => e.status === 'pending').length;
+  const quotedCount = list.filter(e => e.status === 'quoted').length;
+  const convertedCount = list.filter(e => e.status === 'converted_po').length;
+  const cancelledCount = list.filter(e => e.status === 'cancelled').length;
+
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div class="stat-card" style="border-left:3.5px solid #d97706;cursor:pointer" onclick="document.getElementById('enq-status-filter').value='pending';renderEnquiryList()">
+        <div class="stat-label">⏳ รอเช็กราคา</div>
+        <div class="stat-value" style="color:#d97706">${pendingCount} <span style="font-size:13px;font-weight:500;color:var(--text3)">รายการ</span></div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #16a34a;cursor:pointer" onclick="document.getElementById('enq-status-filter').value='quoted';renderEnquiryList()">
+        <div class="stat-label">💬 ได้ราคาแล้ว · พร้อมเปิด PO</div>
+        <div class="stat-value text-green">${quotedCount} <span style="font-size:13px;font-weight:500;color:var(--text3)">รายการ</span></div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #2563eb;cursor:pointer" onclick="document.getElementById('enq-status-filter').value='converted_po';renderEnquiryList()">
+        <div class="stat-label">🛒 เปิด PO แล้ว</div>
+        <div class="stat-value text-blue">${convertedCount} <span style="font-size:13px;font-weight:500;color:var(--text3)">รายการ</span></div>
+      </div>
+      <div class="stat-card" style="border-left:3.5px solid #94a3b8;cursor:pointer" onclick="document.getElementById('enq-status-filter').value='';renderEnquiryList()">
+        <div class="stat-label">📋 Enquiry ทั้งหมด</div>
+        <div class="stat-value">${list.length} <span style="font-size:13px;font-weight:500;color:var(--text3)">รายการ</span></div>
+        ${cancelledCount > 0 ? `<div class="stat-sub">ยกเลิก ${cancelledCount} รายการ</div>` : ''}
+      </div>`;
+  }
+
+  const kw = (document.getElementById('enq-search')?.value || '').trim().toLowerCase();
+  const stF = document.getElementById('enq-status-filter')?.value || '';
+  const filtered = list.filter(e => {
+    if (stF && e.status !== stF) return false;
+    if (!kw) return true;
+    const itemTxt = (e.items || []).map(it => `${it.product_name || ''} ${it.sku || ''} ${it.note || ''}`).join(' ');
+    const hay = `${e.enquiry_no || ''} ${e.customer_name || ''} ${e.customer_contact || ''} ${e.supplier_name || ''} ${e.note || ''} ${itemTxt}`.toLowerCase();
+    return kw.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
+  });
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="card" style="padding:36px 20px;text-align:center;color:var(--text3)">
+      <div style="font-size:30px;margin-bottom:8px">❓</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text)">ยังไม่มีรายการ Enquiry</div>
+      <div style="font-size:12px;margin-top:4px">กดปุ่ม "+ สร้าง Enquiry ใหม่" เพื่อบันทึกสินค้าที่ลูกค้าสอบถามราคาก่อนเปิด PO</div>
+    </div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(e => {
+    const items = e.items || [];
+    const totalCostEst = items.reduce((s, it) => s + (Number(it.qty || 1) * Number(it.unit_cost || 0)), 0);
+    const missingCostCount = items.filter(it => !(Number(it.unit_cost || 0) > 0)).length;
+    return `
+      <div class="card" style="padding:14px;margin-bottom:10px;border:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="font-mono" style="font-weight:800;font-size:14px;color:#0369a1">${escapeHTML(e.enquiry_no || '-')}</span>
+              ${_enquiryStatusBadge(e.status)}
+              <span style="font-size:12px;color:var(--text3)">📅 ${escapeHTML(e.enquiry_date || '-')}</span>
+              ${missingCostCount > 0 ? `<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:10.5px">⚠️ รอราคา ${missingCostCount}/${items.length} รายการ</span>` : ''}
+            </div>
+            <div style="margin-top:4px;font-size:13px;color:var(--text)">
+              👤 <b>${escapeHTML(e.customer_name || 'ลูกค้าทั่วไป')}</b>
+              ${e.customer_contact ? `<span style="color:var(--text2);font-size:12px"> · ${escapeHTML(e.customer_contact)}</span>` : ''}
+              ${e.supplier_name ? `<span style="color:#0f766e;font-size:12px;font-weight:600"> · 🏢 Supplier: ${escapeHTML(e.supplier_name)}</span>` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="copyEnquiryForSupplier('${e.id}')" title="คัดลอกรายการเพื่อส่งถามราคา Supplier (LINE / WeChat / Email)">📋 คัดลอกถามราคา</button>
+            <button type="button" class="btn btn-warning btn-sm" onclick="openEnquiryModal('${e.id}')">✏️ แก้ไข / ใส่ราคา</button>
+            ${e.status !== 'cancelled' ? `<button type="button" class="btn btn-primary btn-sm" onclick="convertEnquiryToPO('${e.id}')" style="background:#0284c7;border-color:#0284c7;font-weight:700">🛒 เปิด PO</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteEnquiry('${e.id}')" title="ลบ Enquiry">🗑️</button>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px">
+          ${items.map((it, idx) => {
+            const uCost = Number(it.unit_cost || 0);
+            const uSell = Number(it.sell_price || 0);
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;${idx > 0 ? 'border-top:1px dashed #e2e8f0;' : ''}font-size:12.5px;flex-wrap:wrap">
+                <div style="min-width:200px;flex:1">
+                  <b>${idx + 1}. ${escapeHTML(it.product_name || '-')}</b>
+                  ${it.sku ? `<span class="font-mono" style="font-size:10.5px;color:#0284c7;background:#eff6ff;padding:1px 5px;border-radius:4px;margin-left:4px">${escapeHTML(it.sku)}</span>` : ''}
+                  ${it.note ? `<div style="font-size:11px;color:#64748b">📝 ${escapeHTML(it.note)}</div>` : ''}
+                </div>
+                <div style="display:flex;gap:12px;align-items:center;font-family:var(--mono);font-size:12px;white-space:nowrap">
+                  <span>จำนวน: <b>${fmt(it.qty || 1)}</b></span>
+                  <span>ทุน: ${uCost > 0 ? `<b style="color:#0369a1">${fmtB(uCost)}</b>` : '<span style="color:#dc2626;font-weight:700">ยังไม่มีราคา</span>'}</span>
+                  ${uSell > 0 ? `<span>เสนอขาย: <b style="color:#15803d">${fmtB(uSell)}</b></span>` : ''}
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+        ${(e.note || totalCostEst > 0) ? `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11.5px;color:var(--text2);flex-wrap:wrap;gap:6px">
+            <div>${e.note ? `💬 ${escapeHTML(e.note)}` : ''}</div>
+            ${totalCostEst > 0 ? `<div class="font-mono">ยอดทุนรวมประมาณ: <b style="color:#0369a1">${fmtB(totalCostEst)}</b></div>` : ''}
+          </div>` : ''}
+      </div>`;
+  }).join('');
+}
+window.renderEnquiryList = renderEnquiryList;
+
+function openEnquiryModal(enquiryId = null) {
+  _editingEnquiryId = enquiryId;
+  const existing = enquiryId ? (_allEnquiries || []).find(e => e.id === enquiryId) : null;
+  _enquiryModalItems = existing?.items?.length
+    ? existing.items.map(it => ({ ...it }))
+    : [{ product_id: null, product_name: '', sku: '', qty: 1, unit_cost: '', sell_price: '', note: '' }];
+
+  const supOpts = [`<option value="">-- ยังไม่ระบุ Supplier --</option>`, ...(allSuppliers || []).map(s => `<option value="${escapeHTML(s.id)}" ${existing?.supplier_id === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`)].join('');
+  const custOpts = (_orderCustomerList || []).slice(0, 300).map(c => `<option value="${escapeHTML(c.customer_name || c.company_name || '')}">`).join('');
+
+  showDynamicModal(existing ? `✏️ แก้ไข Enquiry (${escapeHTML(existing.enquiry_no)})` : '❓ สร้าง Enquiry ใหม่ (รอเช็กราคา)', `
+    <div class="grid-2" style="gap:10px;margin-bottom:10px">
+      <div class="form-group">
+        <label>เลขที่ Enquiry</label>
+        <input type="text" id="enq-no" value="${escapeHTML(existing?.enquiry_no || _generateEnquiryNo())}" readonly style="background:#f8fafc;font-family:var(--mono);font-weight:700">
+      </div>
+      <div class="form-group">
+        <label>วันที่สอบถาม</label>
+        <input type="date" id="enq-date" value="${escapeHTML(existing?.enquiry_date || today())}">
+      </div>
+      <div class="form-group">
+        <label>ชื่อลูกค้า / บริษัท <span style="color:var(--red)">*</span></label>
+        <input type="text" id="enq-cust" list="enq-cust-datalist" value="${escapeHTML(existing?.customer_name || '')}" placeholder="พิมพ์ชื่อลูกค้า หรือเลือกจากรายชื่อ">
+        <datalist id="enq-cust-datalist">${custOpts}</datalist>
+      </div>
+      <div class="form-group">
+        <label>ช่องทางติดต่อ / เบอร์โทรลูกค้า</label>
+        <input type="text" id="enq-contact" value="${escapeHTML(existing?.customer_contact || '')}" placeholder="เช่น LINE / เบอร์โทร / อีเมล">
+      </div>
+      <div class="form-group">
+        <label>Supplier ที่ถามราคา (ถ้ามี)</label>
+        <select id="enq-sup">${supOpts}</select>
+      </div>
+      <div class="form-group">
+        <label>สถานะ Enquiry</label>
+        <select id="enq-status">
+          ${ENQUIRY_STATUSES.map(s => `<option value="${s.key}" ${(existing?.status || 'pending') === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px">
+      <strong style="font-size:13px">📦 รายการสินค้าที่ลูกค้าสอบถาม (ยังไม่ทราบราคาให้ใส่ทุนเป็น 0 หรือเว้นว่าง)</strong>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="addEnquiryModalItem()">+ เพิ่มรายการ</button>
+    </div>
+    <div id="enq-modal-items"></div>
+
+    <div class="form-group" style="margin-top:10px">
+      <label>หมายเหตุเพิ่มเติม</label>
+      <textarea id="enq-note" rows="2" placeholder="เช่น ต้องการด่วน, รอโรงงานตอบราคา...">${escapeHTML(existing?.note || '')}</textarea>
+    </div>
+  `, `
+    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-dynamic')">ยกเลิก</button>
+    <button type="button" class="btn btn-primary" onclick="saveEnquiry()">💾 บันทึก Enquiry</button>
+  `);
+  renderEnquiryModalItems();
+}
+window.openEnquiryModal = openEnquiryModal;
+
+function renderEnquiryModalItems() {
+  const wrap = document.getElementById('enq-modal-items');
+  if (!wrap) return;
+  wrap.innerHTML = _enquiryModalItems.map((it, idx) => `
+    <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:8px">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <span class="font-mono" style="font-size:11px;font-weight:700;color:#0369a1">#${idx + 1}</span>
+        <input type="text" value="${escapeHTML(it.product_name || '')}" placeholder="พิมพ์ชื่อสินค้า / ขนาดสเปก หรือเลือกจากคลัง..."
+          oninput="_enquiryModalItems[${idx}].product_name=this.value;searchEnquiryProduct(${idx},this.value)"
+          style="flex:1;min-width:200px;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;font-size:12.5px;font-weight:600">
+        <input type="text" value="${escapeHTML(it.sku || '')}" placeholder="SKU (ถ้ามี)"
+          oninput="_enquiryModalItems[${idx}].sku=this.value"
+          style="width:120px;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;font-size:12px;font-family:var(--mono)">
+        ${_enquiryModalItems.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" onclick="_enquiryModalItems.splice(${idx},1);renderEnquiryModalItems()" style="padding:3px 7px">✕</button>` : ''}
+      </div>
+      <div id="enq-prod-dd-${idx}" style="display:none;background:#fff;border:1px solid #93c5fd;border-radius:6px;max-height:150px;overflow-y:auto;margin-bottom:6px"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px">
+        <div>
+          <label style="font-size:10.5px;color:var(--text3)">จำนวน (ชิ้น)</label>
+          <input type="number" min="1" step="any" value="${it.qty ?? 1}" oninput="_enquiryModalItems[${idx}].qty=Number(this.value)||1" style="width:100%;padding:4px 6px;font-size:12.5px">
+        </div>
+        <div>
+          <label style="font-size:10.5px;color:#0369a1;font-weight:700">ราคาซื้อ/ทุน (฿)</label>
+          <input type="number" min="0" step="any" value="${it.unit_cost ?? ''}" placeholder="รอเช็กราคา" oninput="_enquiryModalItems[${idx}].unit_cost=this.value===''?'':Number(this.value)" style="width:100%;padding:4px 6px;font-size:12.5px">
+        </div>
+        <div>
+          <label style="font-size:10.5px;color:#15803d;font-weight:700">ราคาเสนอขาย (฿)</label>
+          <input type="number" min="0" step="any" value="${it.sell_price ?? ''}" placeholder="ไม่บังคับ" oninput="_enquiryModalItems[${idx}].sell_price=this.value===''?'':Number(this.value)" style="width:100%;padding:4px 6px;font-size:12.5px">
+        </div>
+        <div>
+          <label style="font-size:10.5px;color:var(--text3)">หมายเหตุรายการ</label>
+          <input type="text" value="${escapeHTML(it.note || '')}" placeholder="ยี่ห้อ / หมายเหตุ" oninput="_enquiryModalItems[${idx}].note=this.value" style="width:100%;padding:4px 6px;font-size:12px">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function searchEnquiryProduct(idx, q) {
+  const dd = document.getElementById(`enq-prod-dd-${idx}`);
+  if (!dd) return;
+  const kw = (q || '').trim().toLowerCase();
+  if (kw.length < 2) { dd.style.display = 'none'; return; }
+  const matches = (allProducts || []).filter(p => {
+    const hay = `${p.name || ''} ${p.sku || ''} ${p.supplier_sku || ''} ${p.part_no || ''}`.toLowerCase();
+    return kw.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
+  }).slice(0, 12);
+  if (!matches.length) { dd.style.display = 'none'; return; }
+  dd.style.display = 'block';
+  dd.innerHTML = matches.map(p => {
+    const buy = getProductPurchasePriceTHB(p) || p.purchase_price || 0;
+    return `<div onclick="pickEnquiryProduct(${idx},'${p.id}')" style="padding:5px 8px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:12px;display:flex;justify-content:space-between;gap:8px" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='#fff'">
+      <span><b>${escapeHTML(p.name)}</b> <span style="color:#0284c7;font-family:var(--mono)">[${escapeHTML(p.sku || '')}]</span></span>
+      <span style="color:var(--text3);white-space:nowrap">ทุน: ${buy > 0 ? fmtB(buy) : 'ยังไม่มี'} · รง: ${fmt(p.factory_stock || 0)}</span>
+    </div>`;
+  }).join('');
+}
+window.searchEnquiryProduct = searchEnquiryProduct;
+
+function pickEnquiryProduct(idx, prodId) {
+  const p = (allProducts || []).find(x => x.id === prodId);
+  if (!p || !_enquiryModalItems[idx]) return;
+  const buy = getProductPurchasePriceTHB(p) || p.purchase_price || 0;
+  _enquiryModalItems[idx].product_id = p.id;
+  _enquiryModalItems[idx].product_name = p.name;
+  _enquiryModalItems[idx].sku = p.sku || '';
+  if (buy > 0) _enquiryModalItems[idx].unit_cost = buy;
+  if (Number(p.sell_price || 0) > 0) _enquiryModalItems[idx].sell_price = Number(p.sell_price);
+  renderEnquiryModalItems();
+}
+window.pickEnquiryProduct = pickEnquiryProduct;
+
+function addEnquiryModalItem() {
+  _enquiryModalItems.push({ product_id: null, product_name: '', sku: '', qty: 1, unit_cost: '', sell_price: '', note: '' });
+  renderEnquiryModalItems();
+}
+window.addEnquiryModalItem = addEnquiryModalItem;
+
+async function saveEnquiry() {
+  const custName = (document.getElementById('enq-cust')?.value || '').trim();
+  if (!custName) { toast('กรุณากรอกชื่อลูกค้า', 'error'); return; }
+  const cleanItems = _enquiryModalItems
+    .filter(it => String(it.product_name || '').trim() !== '')
+    .map(it => ({
+      product_id: it.product_id || null,
+      product_name: String(it.product_name || '').trim().toUpperCase(),
+      sku: String(it.sku || '').trim(),
+      qty: Math.max(0.001, Number(it.qty || 1)),
+      unit_cost: it.unit_cost === '' ? 0 : Math.max(0, Number(it.unit_cost || 0)),
+      sell_price: it.sell_price === '' ? 0 : Math.max(0, Number(it.sell_price || 0)),
+      note: String(it.note || '').trim()
+    }));
+  if (!cleanItems.length) { toast('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ', 'error'); return; }
+
+  const supId = document.getElementById('enq-sup')?.value || null;
+  const supObj = supId ? (allSuppliers || []).find(s => s.id === supId) : null;
+  const payload = {
+    shop_id: currentShop.id,
+    enquiry_no: document.getElementById('enq-no')?.value || _generateEnquiryNo(),
+    enquiry_date: document.getElementById('enq-date')?.value || today(),
+    customer_name: custName,
+    customer_contact: (document.getElementById('enq-contact')?.value || '').trim() || null,
+    supplier_id: supId || null,
+    supplier_name: supObj?.name || null,
+    status: document.getElementById('enq-status')?.value || 'pending',
+    items: cleanItems,
+    note: (document.getElementById('enq-note')?.value || '').trim() || null,
+    updated_at: new Date().toISOString()
+  };
+
+  if (!_enquiryUseLocalFallback) {
+    try {
+      if (_editingEnquiryId) {
+        const { error } = await sb.from('enquiries').update(payload).eq('id', _editingEnquiryId);
+        if (error) throw error;
+      } else {
+        const { error } = await sb.from('enquiries').insert(payload);
+        if (error) throw error;
+      }
+      await loadEnquiriesData();
+      toast('บันทึก Enquiry เรียบร้อย ✓', 'success');
+      closeModal('modal-dynamic');
+      renderEnquiryList();
+      return;
+    } catch (err) {
+      _enquiryUseLocalFallback = true;
+    }
+  }
+
+  const localList = _readLocalEnquiries();
+  if (_editingEnquiryId) {
+    const idx = localList.findIndex(e => e.id === _editingEnquiryId);
+    if (idx >= 0) localList[idx] = { ...localList[idx], ...payload };
+  } else {
+    localList.unshift({ id: 'local-' + Date.now(), created_at: new Date().toISOString(), ...payload });
+  }
+  _writeLocalEnquiries(localList);
+  _allEnquiries = localList;
+  const banner = document.getElementById('enq-storage-banner');
+  if (banner) banner.style.display = 'block';
+  toast('บันทึก Enquiry เรียบร้อย ✓', 'success');
+  closeModal('modal-dynamic');
+  renderEnquiryList();
+}
+window.saveEnquiry = saveEnquiry;
+
+async function deleteEnquiry(enquiryId) {
+  if (!confirm('ยืนยันลบรายการ Enquiry นี้?')) return;
+  if (!_enquiryUseLocalFallback) {
+    const { error } = await sb.from('enquiries').delete().eq('id', enquiryId);
+    if (!error) {
+      await loadEnquiriesData();
+      toast('ลบ Enquiry แล้ว ✓', 'success');
+      renderEnquiryList();
+      return;
+    }
+  }
+  const next = _readLocalEnquiries().filter(e => e.id !== enquiryId);
+  _writeLocalEnquiries(next);
+  _allEnquiries = next;
+  toast('ลบ Enquiry แล้ว ✓', 'success');
+  renderEnquiryList();
+}
+window.deleteEnquiry = deleteEnquiry;
+
+function copyEnquiryForSupplier(enquiryId) {
+  const e = (_allEnquiries || []).find(x => x.id === enquiryId);
+  if (!e) return;
+  const lines = [
+    `สอบถามราคาสินค้า (${e.enquiry_no || ''})`,
+    ...(e.items || []).map((it, i) => `${i + 1}. ${it.product_name}${it.sku ? ' [' + it.sku + ']' : ''} จำนวน ${fmt(it.qty || 1)} ชิ้น${it.note ? ' (' + it.note + ')' : ''}`)
+  ];
+  navigator.clipboard?.writeText(lines.join('\n')).then(
+    () => toast('คัดลอกข้อความถามราคา Supplier แล้ว ✓', 'success'),
+    () => toast('ไม่สามารถคัดลอกได้', 'error')
+  );
+}
+window.copyEnquiryForSupplier = copyEnquiryForSupplier;
+
+async function convertEnquiryToPO(enquiryId) {
+  const e = (_allEnquiries || []).find(x => x.id === enquiryId);
+  if (!e) return;
+  const prefilled = (e.items || []).map(it => ({
+    product_id: it.product_id || null,
+    product_name: it.product_name,
+    sku: it.sku || '',
+    qty_ordered: Number(it.qty || 1),
+    unit_cost: Number(it.unit_cost || 0),
+    internal_note: `Enquiry: ${e.enquiry_no} · ลูกค้า: ${e.customer_name}${it.note ? ' · ' + it.note : ''}`
+  }));
+
+  if (e.status !== 'converted_po') {
+    if (!_enquiryUseLocalFallback) {
+      await sb.from('enquiries').update({ status: 'converted_po', updated_at: new Date().toISOString() }).eq('id', e.id).catch(()=>{});
+    } else {
+      const localList = _readLocalEnquiries();
+      const target = localList.find(x => x.id === e.id);
+      if (target) target.status = 'converted_po';
+      _writeLocalEnquiries(localList);
+    }
+  }
+
+  await showPage('purchase');
+  setTimeout(() => {
+    openNewPO(prefilled, e.supplier_id || null);
+    const noteEl = document.getElementById('po-note');
+    if (noteEl && !noteEl.value.trim()) {
+      noteEl.value = `อ้างอิง Enquiry: ${e.enquiry_no} (ลูกค้า: ${e.customer_name})`;
+    }
+  }, 250);
+}
+window.convertEnquiryToPO = convertEnquiryToPO;
 
 // ═══════════════════════════════════════════════════════════════
 // SEALTHAI v1.35: CHINA IMPORT & LANDED COST TRACKING
