@@ -18202,6 +18202,7 @@ async function loadProducts() {
           norm_name: cName.replace(/[-*xX×/\s.]+/g, 'x'),
           sku: String(poi.sku || '').trim().toLowerCase(),
           pending: pending,
+          po_id: po.id,
           po_no: po.po_no
         });
       }
@@ -18234,6 +18235,7 @@ async function loadProducts() {
 
     // 1. Strict Match PO
     let pPendingPO = 0;
+    const poDocMap = new Map();
     pendingPOItems.forEach(poi => {
       let isMatch = false;
       if (poi.product_id) {
@@ -18243,9 +18245,17 @@ async function loadProducts() {
         else if (pSku && (poi.clean_name === pSku || poi.sku === pSku)) isMatch = true;
         else if (poi.norm_name === pNormName) isMatch = true;
       }
-      if (isMatch) pPendingPO += poi.pending;
+      if (isMatch) {
+        pPendingPO += poi.pending;
+        const docKey = poi.po_no || poi.po_id || 'PO';
+        if (!poDocMap.has(docKey)) {
+          poDocMap.set(docKey, { po_id: poi.po_id, po_no: poi.po_no || 'PO', qty: 0 });
+        }
+        poDocMap.get(docKey).qty += poi.pending;
+      }
     });
     p.pending_po = pPendingPO;
+    p.pending_po_docs = [...poDocMap.values()];
 
     // 2. Strict Match SO (รอส่ง)
     let pPendingSO = 0;
@@ -18691,11 +18701,15 @@ function renderProductTable(prods, requestedPage = 1) {
       const zeroSt   = totalQty === 0;
       const lowSt    = totalQty > 0 && totalQty < 5;
       const pendingPO = Number(p.pending_po || 0);
+      const pendingPODocs = Array.isArray(p.pending_po_docs) ? p.pending_po_docs : [];
       const pendingSO = Number(p.pending_so || 0);
       const rowNum = offset + idx + 1;
 
       const pendingPOBadge = pendingPO > 0
-        ? '<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border:1px solid #fde68a;border-radius:6px" onclick="viewProductInventoryPosting(&quot;'+p.id+'&quot;)" title="มี PO รอรับเข้า '+fmt(pendingPO)+' ชิ้น (คลิกเพื่อดูรายการใบสั่งซื้อ)">+'+fmt(pendingPO)+' ⏳</span>'
+        ? '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">' +
+            '<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border:1px solid #fde68a;border-radius:6px" onclick="viewProductInventoryPosting(&quot;'+p.id+'&quot;)" title="มี PO รอรับเข้า '+fmt(pendingPO)+' ชิ้น ('+pendingPODocs.length+' ใบ)">+'+fmt(pendingPO)+' ⏳'+(pendingPODocs.length?' <small>('+pendingPODocs.length+' ใบ)</small>':'')+'</span>' +
+            pendingPODocs.map(d => '<span onclick="event.stopPropagation();showPage(&quot;purchase&quot;);setTimeout(()=>viewPO(&quot;'+escapeHTML(d.po_id||'')+'&quot;),250)" title="คลิกเปิดดูใบสั่งซื้อ '+escapeHTML(d.po_no)+'" style="cursor:pointer;font-size:10px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;white-space:nowrap">📄 '+escapeHTML(d.po_no)+' ('+fmt(d.qty)+')</span>').join('') +
+          '</div>'
         : '<span style="color:var(--text3);font-size:12px">-</span>';
 
       const pendingSOBadge = pendingSO > 0
@@ -18867,12 +18881,14 @@ function renderProductTable(prods, requestedPage = 1) {
         <div style="background:var(--bg4);border-radius:7px;padding:6px;text-align:center;cursor:pointer" onclick="viewProductInventoryPosting('${p.id}')" title="คลิกเพื่อดู PO รอรับเข้า">
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">รอเข้า PO</div>
           <div class="font-mono" style="font-size:13px;font-weight:700;color:${pendingPO>0?'#d97706':'var(--text3)'}">${pendingPO>0?'+'+fmt(pendingPO):'-'}</div>
+          ${(Array.isArray(p.pending_po_docs) && p.pending_po_docs.length) ? `<div style="font-size:9px;color:#92400e;font-weight:700">(${p.pending_po_docs.length} ใบ)</div>` : ''}
         </div>
         <div style="background:var(--bg4);border-radius:7px;padding:6px;text-align:center;cursor:pointer" onclick="viewProductInventoryPosting('${p.id}')" title="คลิกเพื่อดู SO รอจัดส่ง">
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">รอส่ง SO</div>
           <div class="font-mono" style="font-size:13px;font-weight:700;color:${pendingSO>0?'#dc2626':'var(--text3)'}">${pendingSO>0?'-'+fmt(pendingSO):'-'}</div>
         </div>
       </div>
+      ${(Array.isArray(p.pending_po_docs) && p.pending_po_docs.length) ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span style="font-size:10.5px;color:#92400e;font-weight:700">⏳ รอรับเข้าจาก PO:</span>${p.pending_po_docs.map(d => `<span onclick="event.stopPropagation();showPage('purchase');setTimeout(()=>viewPO('${escapeHTML(d.po_id||'')}'),250)" style="cursor:pointer;font-size:10.5px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 6px">📄 ${escapeHTML(d.po_no)} (${fmt(d.qty)} ชิ้น)</span>`).join('')}</div>` : ''}
     </div>`;
   }).join('');
 }
