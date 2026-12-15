@@ -18997,12 +18997,32 @@ function renderFactoryStockImportPreview() {
   const updMin = document.getElementById('eco-opt-min')?.checked ?? true;
   const updMax = document.getElementById('eco-opt-max')?.checked ?? true;
   const onlyChanged = document.getElementById('eco-opt-only-changed')?.checked ?? true;
+  const prevSearch = (document.getElementById('eco-preview-search')?.value || '').trim().toLowerCase();
+  const prevType = document.getElementById('eco-preview-filter')?.value || 'all';
 
   const willUpdate = matched.filter(m => {
     const sDiff = updStock && m.newStock !== m.curStock;
     const minDiff = updMin && m.newMin > 0 && Math.abs(m.newMin - m.curMin) > 0.0001;
     const maxDiff = updMax && m.newMax > 0 && Math.abs(m.newMax - m.curMax) > 0.0001;
     return onlyChanged ? (sDiff || minDiff || maxDiff) : (updStock || (updMin && m.newMin > 0) || (updMax && m.newMax > 0));
+  });
+
+  const filteredPreview = willUpdate.filter(m => {
+    if (prevType === 'stock_changed' && m.newStock === m.curStock) return false;
+    if (prevType === 'price_changed') {
+      const minC = m.newMin > 0 && Math.abs(m.newMin - m.curMin) > 0.0001;
+      const maxC = m.newMax > 0 && Math.abs(m.newMax - m.curMax) > 0.0001;
+      if (!minC && !maxC) return false;
+    }
+    if (prevType === 'oil_seal') {
+      const txt = `${m.product.name || ''} ${m.product.category || ''} ${m.product.seal_type || ''}`.toLowerCase();
+      if (!txt.includes('oil seal')) return false;
+    }
+    if (prevSearch) {
+      const hay = `${m.product.name || ''} ${m.product.sku || ''} ${m.product.supplier_sku || ''} ${m.product.part_no || ''} ${m.product.category || ''} ${m.itemNo || ''}`.toLowerCase();
+      return prevSearch.split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
+    }
+    return true;
   });
 
   if (confirmBtn) {
@@ -19027,15 +19047,29 @@ function renderFactoryStockImportPreview() {
       </div>
     </div>
 
-    <div style="display:flex;flex-wrap:wrap;gap:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:12px">
       <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:600"><input type="checkbox" id="eco-opt-stock" ${updStock?'checked':''} onchange="renderFactoryStockImportPreview()"> 🏭 อัปเดตสต๊อกโรงงาน (WHS-BKK + WHS-MTP)</label>
       <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:600"><input type="checkbox" id="eco-opt-min" ${updMin?'checked':''} onchange="renderFactoryStockImportPreview()"> 💰 อัปเดตราคาซื้อ Min (Price List 06)</label>
       <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:600"><input type="checkbox" id="eco-opt-max" ${updMax?'checked':''} onchange="renderFactoryStockImportPreview()"> 🏷️ อัปเดตราคา Max โรงงาน (Price List 01)</label>
       <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="eco-opt-only-changed" ${onlyChanged?'checked':''} onchange="renderFactoryStockImportPreview()"> เฉพาะรายการที่ค่าเปลี่ยนแปลง</label>
-      ${unmatched.length > 0 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="downloadUnmatchedFactoryStockCSV()" style="margin-left:auto;font-size:11px;padding:2px 8px">📥 ดาวน์โหลดรายการที่ไม่พบ (${unmatched.length})</button>` : ''}
     </div>
 
-    <div style="max-height:38vh;overflow:auto;border:1px solid var(--border);border-radius:8px">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px">
+      <input type="text" id="eco-preview-search" value="${escapeHTML(document.getElementById('eco-preview-search')?.value || '')}"
+        placeholder="🔍 ค้นหาในรายการที่จะอัปเดต (เช่น OIL SEAL, TC, 35x50, OS-NB)..."
+        oninput="renderFactoryStockImportPreview()"
+        style="flex:1;min-width:210px;padding:6px 10px;font-size:12px;border:1px solid var(--border2);border-radius:6px;background:#fff">
+      <select id="eco-preview-filter" onchange="renderFactoryStockImportPreview()" style="padding:6px 8px;font-size:12px;border:1px solid var(--border2);border-radius:6px;background:#fff;font-weight:600">
+        <option value="all" ${prevType==='all'?'selected':''}>ทั้งหมด (${willUpdate.length})</option>
+        <option value="oil_seal" ${prevType==='oil_seal'?'selected':''}>🛢️ เฉพาะ OIL SEAL</option>
+        <option value="stock_changed" ${prevType==='stock_changed'?'selected':''}>🏭 เฉพาะสต๊อกโรงงานเปลี่ยน</option>
+        <option value="price_changed" ${prevType==='price_changed'?'selected':''}>💰 เฉพาะราคา Min/Max เปลี่ยน</option>
+      </select>
+      ${willUpdate.length > 0 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="downloadUpdatedFactoryStockCSV()" style="font-size:11px;padding:5px 9px;background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-weight:700">📥 ดาวน์โหลดรายการอัปเดต (${filteredPreview.length})</button>` : ''}
+      ${unmatched.length > 0 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="downloadUnmatchedFactoryStockCSV()" style="font-size:11px;padding:5px 9px">📥 ไม่พบ (${unmatched.length})</button>` : ''}
+    </div>
+
+    <div style="max-height:34vh;overflow:auto;border:1px solid var(--border);border-radius:8px">
       <table style="width:100%;border-collapse:collapse;font-size:11.5px">
         <thead style="position:sticky;top:0;background:#f1f5f9;z-index:1">
           <tr>
@@ -19047,7 +19081,7 @@ function renderFactoryStockImportPreview() {
           </tr>
         </thead>
         <tbody>
-          ${willUpdate.slice(0, 100).map(m => `
+          ${filteredPreview.slice(0, 200).map(m => `
             <tr style="border-bottom:1px solid #f1f5f9">
               <td style="padding:5px 8px"><b>${escapeHTML(m.product.name)}</b><div style="font-size:10px;color:var(--text3);font-family:var(--mono)">${escapeHTML(m.product.sku||'')}</div></td>
               <td style="padding:5px 8px;color:#0369a1;font-size:10.5px">${escapeHTML(m.matchBy)}</td>
@@ -19055,13 +19089,52 @@ function renderFactoryStockImportPreview() {
               <td style="padding:5px 8px;text-align:right;font-family:var(--mono)">${m.newMin>0?`${m.curMin} ➔ <b style="color:#0369a1">${m.newMin}</b>`:'<span style="color:var(--text3)">ข้าม (0)</span>'}</td>
               <td style="padding:5px 8px;text-align:right;font-family:var(--mono)">${m.newMax>0?`${m.curMax} ➔ <b style="color:#15803d">${m.newMax}</b>`:'<span style="color:var(--text3)">ข้าม (0)</span>'}</td>
             </tr>
-          `).join('') || '<tr><td colspan="5" style="padding:16px;text-align:center;color:var(--text3)">ไม่มีรายการที่ต้องอัปเดต</td></tr>'}
+          `).join('') || '<tr><td colspan="5" style="padding:16px;text-align:center;color:var(--text3)">ไม่พบรายการที่ตรงกับตัวกรอง</td></tr>'}
         </tbody>
       </table>
-      ${willUpdate.length > 100 ? `<div style="padding:6px;text-align:center;font-size:11px;color:var(--text3);background:#f8fafc">แสดงตัวอย่าง 100 รายการแรก จากทั้งหมด ${willUpdate.length} รายการ</div>` : ''}
+      ${filteredPreview.length > 200 ? `<div style="padding:6px;text-align:center;font-size:11px;color:var(--text3);background:#f8fafc">แสดง 200 รายการแรก จากที่กรองได้ ${filteredPreview.length} รายการ (กดปุ่ม "📥 ดาวน์โหลดรายการอัปเดต" เพื่อดูครบทั้งหมด)</div>` : ''}
     </div>`;
+
+  const searchInp = document.getElementById('eco-preview-search');
+  if (searchInp && document.activeElement !== searchInp && prevSearch) {
+    // Keep cursor usable when re-rendering on input
+  }
 }
 window.renderFactoryStockImportPreview = renderFactoryStockImportPreview;
+
+function downloadUpdatedFactoryStockCSV() {
+  if (!_factoryImportState?.matched?.length) return;
+  const updStock = document.getElementById('eco-opt-stock')?.checked ?? true;
+  const updMin = document.getElementById('eco-opt-min')?.checked ?? true;
+  const updMax = document.getElementById('eco-opt-max')?.checked ?? true;
+  const onlyChanged = document.getElementById('eco-opt-only-changed')?.checked ?? true;
+  const prevSearch = (document.getElementById('eco-preview-search')?.value || '').trim().toLowerCase();
+  const prevType = document.getElementById('eco-preview-filter')?.value || 'all';
+
+  const rows = _factoryImportState.matched.filter(m => {
+    const sDiff = updStock && m.newStock !== m.curStock;
+    const minDiff = updMin && m.newMin > 0 && Math.abs(m.newMin - m.curMin) > 0.0001;
+    const maxDiff = updMax && m.newMax > 0 && Math.abs(m.newMax - m.curMax) > 0.0001;
+    if (onlyChanged && !(sDiff || minDiff || maxDiff)) return false;
+    if (prevType === 'stock_changed' && m.newStock === m.curStock) return false;
+    if (prevType === 'price_changed' && !minDiff && !maxDiff) return false;
+    if (prevType === 'oil_seal' && !`${m.product.name || ''} ${m.product.category || ''} ${m.product.seal_type || ''}`.toLowerCase().includes('oil seal')) return false;
+    if (prevSearch) {
+      const hay = `${m.product.name || ''} ${m.product.sku || ''} ${m.product.supplier_sku || ''} ${m.product.part_no || ''} ${m.product.category || ''} ${m.itemNo || ''}`.toLowerCase();
+      if (!prevSearch.split(/\s+/).filter(Boolean).every(tok => hay.includes(tok))) return false;
+    }
+    return true;
+  });
+  const header = ['SKU', 'ชื่อสินค้า', 'หมวดหมู่', 'จับคู่จาก', 'สต๊อกโรงงานเดิม', 'สต๊อกโรงงานใหม่', 'ราคาซื้อ Min เดิม', 'ราคาซื้อ Min ใหม่', 'ราคา Max เดิม', 'ราคา Max ใหม่'];
+  const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [header.join(','), ...rows.map(m => [m.product.sku, m.product.name, m.product.category || '', m.matchBy, m.curStock, m.newStock, m.curMin, m.newMin || m.curMin, m.curMax, m.newMax || m.curMax].map(escCsv).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ecoseal_updated_items_${today()}.csv`;
+  a.click();
+}
+window.downloadUpdatedFactoryStockCSV = downloadUpdatedFactoryStockCSV;
 
 function downloadUnmatchedFactoryStockCSV() {
   if (!_factoryImportState?.unmatched?.length) return;
@@ -19098,48 +19171,68 @@ async function confirmFactoryStockImport() {
 
   let okCount = 0, errCount = 0;
   let supportsMaxPriceCol = true;
+  const failedItems = [];
 
-  for (let i = 0; i < targets.length; i += 25) {
-    const batch = targets.slice(i, i + 25);
+  const updateOne = async (m) => {
+    const p = m.product;
+    const payload = {};
+    let noteStr = String(p.application_note || '');
+    let noteChanged = false;
+
+    if (updStock) payload.factory_stock = m.newStock;
+    if (updMin && m.newMin > 0) {
+      payload.purchase_price = m.newMin;
+      const usdCur = getProductPurchasePriceUSD(p) || p.purchase_price_usd || 0;
+      noteStr = noteWithProductPrices(noteStr, usdCur, m.newMin);
+      noteChanged = true;
+    }
+    if (updMax && m.newMax > 0) {
+      if (supportsMaxPriceCol) payload.max_price = m.newMax;
+      noteStr = noteStr.replace(/\[MAX_PRICE:\s*[\d.,]+\s*\]/gi, '').trim();
+      noteStr = noteStr ? `${noteStr}\n[MAX_PRICE:${m.newMax}]` : `[MAX_PRICE:${m.newMax}]`;
+      noteChanged = true;
+    }
+    if (noteChanged) payload.application_note = noteStr;
+
+    let { error } = await sb.from('products').update(payload).eq('id', p.id);
+    if (error && ('max_price' in payload) && (error.message || '').toLowerCase().includes('max_price')) {
+      supportsMaxPriceCol = false;
+      delete payload.max_price;
+      ({ error } = await sb.from('products').update(payload).eq('id', p.id));
+    }
+    return { error, payload };
+  };
+
+  for (let i = 0; i < targets.length; i += 20) {
+    const batch = targets.slice(i, i + 20);
     await Promise.all(batch.map(async (m) => {
-      const p = m.product;
-      const payload = {};
-      let noteStr = String(p.application_note || '');
-      let noteChanged = false;
-
-      if (updStock) payload.factory_stock = m.newStock;
-      if (updMin && m.newMin > 0) {
-        payload.purchase_price = m.newMin;
-        const usdCur = getProductPurchasePriceUSD(p) || p.purchase_price_usd || 0;
-        noteStr = noteWithProductPrices(noteStr, usdCur, m.newMin);
-        noteChanged = true;
+      let res = await updateOne(m);
+      if (res.error) {
+        await new Promise(r => setTimeout(r, 250));
+        res = await updateOne(m);
       }
-      if (updMax && m.newMax > 0) {
-        if (supportsMaxPriceCol) payload.max_price = m.newMax;
-        noteStr = noteStr.replace(/\[MAX_PRICE:\s*[\d.,]+\s*\]/gi, '').trim();
-        noteStr = noteStr ? `${noteStr}\n[MAX_PRICE:${m.newMax}]` : `[MAX_PRICE:${m.newMax}]`;
-        noteChanged = true;
-      }
-      if (noteChanged) payload.application_note = noteStr;
-
-      let { error } = await sb.from('products').update(payload).eq('id', p.id);
-      if (error && ('max_price' in payload) && (error.message || '').toLowerCase().includes('max_price')) {
-        supportsMaxPriceCol = false;
-        delete payload.max_price;
-        ({ error } = await sb.from('products').update(payload).eq('id', p.id));
-      }
-      if (error) {
+      if (res.error) {
         errCount++;
+        failedItems.push({ m, msg: res.error.message || 'Unknown error' });
       } else {
         okCount++;
-        Object.assign(p, payload);
+        Object.assign(m.product, res.payload);
       }
     }));
-    if (prog) prog.textContent = `⏳ กำลังอัปเดตลง Supabase: ${Math.min(i + 25, targets.length)} / ${targets.length} รายการ (สำเร็จ ${okCount}, ผิดพลาด ${errCount})`;
+    if (prog) prog.textContent = `⏳ กำลังอัปเดตลง Supabase: ${Math.min(i + 20, targets.length)} / ${targets.length} รายการ (สำเร็จ ${okCount}, ผิดพลาด ${errCount})`;
   }
 
+  _factoryImportState.lastUpdated = targets;
+  _factoryImportState.failedItems = failedItems;
+  if (prog) {
+    prog.style.background = errCount ? '#fffbeb' : '#f0fdf4';
+    prog.style.borderColor = errCount ? '#fde68a' : '#86efac';
+    prog.style.color = errCount ? '#92400e' : '#15803d';
+    prog.innerHTML = `✅ อัปเดตเสร็จสิ้น: สำเร็จ <b>${okCount}</b> รายการ` +
+      (errCount ? ` · <span style="color:#dc2626">ผิดพลาด <b>${errCount}</b> รายการ (${escapeHTML(failedItems[0]?.msg || '')})</span>` : '') +
+      ` <button type="button" class="btn btn-secondary btn-sm" onclick="downloadUpdatedFactoryStockCSV()" style="margin-left:8px;font-size:11px;padding:2px 8px">📥 ดาวน์โหลดรายการที่อัปเดต</button>`;
+  }
   toast(`อัปเดตข้อมูลโรงงาน ECOSEAL สำเร็จ ${okCount} รายการ` + (errCount ? ` (ผิดพลาด ${errCount})` : ' ✓'), errCount ? 'warning' : 'success');
-  closeModal('modal-dynamic');
   filterProducts();
 }
 window.confirmFactoryStockImport = confirmFactoryStockImport;
