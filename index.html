@@ -18731,15 +18731,16 @@ function renderProductTable(prods, requestedPage = 1) {
         '<td style="padding:7px 10px">' +
           '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
             '<a href="javascript:void(0)" onclick="editProduct(&quot;'+p.id+'&quot;)" style="font-weight:700;color:var(--text);text-decoration:none;font-size:13px" title="คลิกเพื่อแก้ไขสินค้า">'+escapeHTML(p.name)+' <span style="font-size:10.5px;color:var(--accent)">✏️</span></a>' +
+            miniCopyBtn(p.name, 'ชื่อสินค้า') +
             (p.category ? '<span class="badge badge-gray" style="font-size:10px;padding:1px 5px">'+escapeHTML(p.category)+'</span>' : '') +
           '</div>' +
-          '<div style="font-size:11px;color:var(--text3);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;font-family:var(--mono)">' +
-            (p.sku ? '<span style="color:var(--accent,#0284c7);font-weight:600">SKU: '+escapeHTML(p.sku)+'</span>' : '') +
-            (p.supplier_sku ? '<span style="color:var(--blue)">· Sup: '+escapeHTML(p.supplier_sku)+'</span>' : '') +
-            (p.part_no ? '<span style="color:var(--purple,#7c3aed)">· Part: '+escapeHTML(p.part_no)+'</span>' : '') +
-            (p.brand ? '<span style="color:#0f766e">· Brand: '+escapeHTML(p.brand)+'</span>' : '') +
+          '<div style="font-size:11px;color:var(--text3);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;font-family:var(--mono);align-items:center">' +
+            (p.sku ? '<span style="color:var(--accent,#0284c7);font-weight:600">SKU: '+escapeHTML(p.sku)+miniCopyBtn(p.sku, 'SKU')+'</span>' : '') +
+            (p.supplier_sku ? '<span style="color:var(--blue)">· Sup: '+escapeHTML(p.supplier_sku)+miniCopyBtn(p.supplier_sku, 'Supplier SKU')+'</span>' : '') +
+            (p.part_no ? '<span style="color:var(--purple,#7c3aed)">· Part: '+escapeHTML(p.part_no)+miniCopyBtn(p.part_no, 'Part No')+'</span>' : '') +
+            (p.brand ? '<span style="color:#0f766e">· Brand: '+escapeHTML(p.brand)+miniCopyBtn(p.brand, 'Brand')+'</span>' : '') +
             (p.location_shelf ? '<span style="color:var(--text3)">· 📍 '+escapeHTML(p.location_shelf)+'</span>' : '') +
-            (p.supplier_description && p.supplier_description !== p.name ? '<span style="color:#d97706" title="Item Description จาก Supplier">· Desc: '+escapeHTML(p.supplier_description)+'</span>' : '') +
+            (p.supplier_description && p.supplier_description !== p.name ? '<span style="color:#d97706" title="Item Description จาก Supplier">· Desc: '+escapeHTML(p.supplier_description)+miniCopyBtn(p.supplier_description, 'Supplier Desc')+'</span>' : '') +
           '</div>' +
           (p.internal_note ? '<div style="font-size:11px;color:#5b21b6;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere" title="'+escapeHTML(p.internal_note)+'">🔒 หมายเหตุภายใน: '+escapeHTML(p.internal_note)+'</div>' : '') +
         '</td>' +
@@ -18842,10 +18843,10 @@ function renderProductTable(prods, requestedPage = 1) {
       <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:10px;gap:8px">
         <div style="cursor:pointer" onclick="editProduct('${p.id}')" title="คลิกเพื่อแก้ไขรูปและข้อมูล">${imgHtml}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:14px;margin-bottom:3px"><a href="javascript:void(0)" onclick="editProduct('${p.id}')" style="color:var(--text);text-decoration:none">${escapeHTML(p.name)} ✏️</a></div>
-          <div style="font-size:11px;color:var(--text3)"><span style="font-weight:600;color:var(--accent)">${escapeHTML(p.sku||'')}</span> ${p.supplier_sku?'<span style="color:var(--blue)">· '+escapeHTML(p.supplier_sku)+'</span>':''} ${p.part_no?'<span style="color:var(--purple,#7c3aed)">· '+escapeHTML(p.part_no)+'</span>':''} · <span class="badge badge-gray" style="font-size:10px">${escapeHTML(p.category||'ไม่ระบุ')}</span>${buyTag}</div>
-          ${p.supplier_description && p.supplier_description !== p.name ? `<div style="font-size:11px;color:#d97706;margin-top:2px" title="Item Description จาก Supplier">· Desc: ${escapeHTML(p.supplier_description)}</div>` : ''}
-          ${p.brand?`<div style="font-size:11px;color:#0f766e;margin-top:4px">🏷️ Brand: ${escapeHTML(p.brand)}</div>`:''}
+          <div style="font-weight:700;font-size:14px;margin-bottom:3px"><a href="javascript:void(0)" onclick="editProduct('${p.id}')" style="color:var(--text);text-decoration:none">${escapeHTML(p.name)} ✏️</a>${miniCopyBtn(p.name, 'ชื่อสินค้า')}</div>
+          <div style="font-size:11px;color:var(--text3);line-height:1.7">${p.sku ? `<span style="font-weight:600;color:var(--accent)">${escapeHTML(p.sku)}</span>${miniCopyBtn(p.sku, 'SKU')}` : ''} ${p.supplier_sku?`<span style="color:var(--blue)">· ${escapeHTML(p.supplier_sku)}</span>${miniCopyBtn(p.supplier_sku, 'Supplier SKU')}`:''} ${p.part_no?`<span style="color:var(--purple,#7c3aed)">· ${escapeHTML(p.part_no)}</span>${miniCopyBtn(p.part_no, 'Part No')}`:''} · <span class="badge badge-gray" style="font-size:10px">${escapeHTML(p.category||'ไม่ระบุ')}</span>${buyTag}</div>
+          ${p.supplier_description && p.supplier_description !== p.name ? `<div style="font-size:11px;color:#d97706;margin-top:2px" title="Item Description จาก Supplier">· Desc: ${escapeHTML(p.supplier_description)}${miniCopyBtn(p.supplier_description, 'Supplier Desc')}</div>` : ''}
+          ${p.brand?`<div style="font-size:11px;color:#0f766e;margin-top:4px">🏷️ Brand: ${escapeHTML(p.brand)}${miniCopyBtn(p.brand, 'Brand')}</div>`:''}
           ${p.internal_note?`<div style="font-size:11px;color:#5b21b6;margin-top:4px;overflow-wrap:anywhere;white-space:pre-wrap">🔒 หมายเหตุภายใน: ${escapeHTML(p.internal_note)}</div>`:''}
         </div>
         <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
@@ -29676,13 +29677,13 @@ function renderSupplierList(rows) {
     '</tr></thead><tbody>'+
     rows.map(s=>
       '<tr>'+
-      '<td class="font-mono" style="color:var(--text3);font-size:12px">'+(s.code||'-')+'</td>'+
-      '<td style="font-weight:600">'+(s.name)+'</td>'+
+      '<td class="font-mono" style="color:var(--text3);font-size:12px">'+escapeHTML(s.code||'-')+(s.code?miniCopyBtn(s.code,'รหัส Supplier'):'')+'</td>'+
+      '<td style="font-weight:600">'+escapeHTML(s.name)+miniCopyBtn(s.name,'ชื่อ Supplier')+'</td>'+
       '<td><span class="badge '+(s.currency==='USD'?'badge-green':'badge-gray')+'" style="font-weight:700;font-size:11px">'+(s.currency||'THB')+'</span></td>'+
-      '<td style="font-size:13px">'+(s.contact_name||'-')+'</td>'+
-      '<td style="font-size:13px">'+(s.phone||'-')+'</td>'+
-      '<td style="font-size:12px;color:var(--blue)">'+(s.email||'-')+'</td>'+
-      '<td style="font-size:12px;color:var(--text3)">'+(s.tax_id||'-')+'</td>'+
+      '<td style="font-size:13px">'+escapeHTML(s.contact_name||'-')+(s.contact_name?miniCopyBtn(s.contact_name,'ผู้ติดต่อ'):'')+'</td>'+
+      '<td style="font-size:13px">'+escapeHTML(s.phone||'-')+(s.phone?miniCopyBtn(s.phone,'เบอร์โทร'):'')+'</td>'+
+      '<td style="font-size:12px;color:var(--blue)">'+escapeHTML(s.email||'-')+(s.email?miniCopyBtn(s.email,'อีเมล'):'')+'</td>'+
+      '<td style="font-size:12px;color:var(--text3)">'+escapeHTML(s.tax_id||'-')+(s.tax_id?miniCopyBtn(s.tax_id,'เลขภาษี'):'')+'</td>'+
       '<td style="white-space:nowrap">'+
         '<button class="btn btn-secondary btn-sm" onclick="editSupplier(&quot;'+s.id+'&quot;)">✏️</button> '+
         '<button class="btn btn-danger btn-sm" onclick="archiveSupplier(&quot;'+s.id+'&quot;)">ซ่อน</button>'+
@@ -29694,16 +29695,18 @@ function renderSupplierList(rows) {
       '<div class="order-card">'+
         '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">'+
           '<div>'+
-            '<div style="font-weight:600">'+s.name+' <span class="badge '+(s.currency==='USD'?'badge-green':'badge-gray')+'" style="font-size:10px;font-weight:700">'+(s.currency||'THB')+'</span></div>'+
-            (s.code?'<div style="font-size:11px;color:var(--text3)">'+s.code+'</div>':'')+
+            '<div style="font-weight:600">'+escapeHTML(s.name)+miniCopyBtn(s.name,'ชื่อ Supplier')+' <span class="badge '+(s.currency==='USD'?'badge-green':'badge-gray')+'" style="font-size:10px;font-weight:700">'+(s.currency||'THB')+'</span></div>'+
+            (s.code?'<div style="font-size:11px;color:var(--text3)">'+escapeHTML(s.code)+miniCopyBtn(s.code,'รหัส Supplier')+'</div>':'')+
           '</div>'+
           '<div style="display:flex;gap:6px">'+
             '<button class="btn btn-secondary btn-sm" onclick="editSupplier(&quot;'+s.id+'&quot;)">✏️</button>'+
           '</div>'+
         '</div>'+
-        '<div style="font-size:12px;color:var(--text2)">'+
-          (s.contact_name?'👤 '+s.contact_name+' &nbsp;':'')+
-          (s.phone?'📞 '+s.phone:'')+
+        '<div style="font-size:12px;color:var(--text2);line-height:1.7">'+
+          (s.contact_name?'👤 '+escapeHTML(s.contact_name)+miniCopyBtn(s.contact_name,'ผู้ติดต่อ')+' ':'')+
+          (s.phone?'📞 '+escapeHTML(s.phone)+miniCopyBtn(s.phone,'เบอร์โทร')+' ':'')+
+          (s.email?'✉️ '+escapeHTML(s.email)+miniCopyBtn(s.email,'อีเมล')+' ':'')+
+          (s.tax_id?'🏢 Tax: '+escapeHTML(s.tax_id)+miniCopyBtn(s.tax_id,'เลขภาษี'):'')+
         '</div>'+
       '</div>'
     ).join('')+
