@@ -55910,7 +55910,7 @@ async function openInventoryDocViewer(params) {
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px">
           <div><span style="color:#64748b">Supplier:</span> <strong style="color:#0f172a">${escapeHTML(po.supplier_name || 'ไม่ระบุ')}</strong></div>
           <div><span style="color:#64748b">ผู้ติดต่อ/เบอร์:</span> <span style="color:#0f172a">${escapeHTML(po.supplier_contact || '-')}</span></div>
-          <div><span style="color:#64748b">หมายเหตุ:</span> <span style="color:#0f172a">${escapeHTML(po.note || '-')}</span></div>
+          <div><span style="color:#64748b">หมายเหตุ:</span> <span style="color:#0f172a">${escapeHTML((typeof getCleanPONote === 'function' ? getCleanPONote(po.note) : po.note) || '-')}</span></div>
         </div>
 
         <!-- Items Table -->
