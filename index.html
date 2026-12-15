@@ -450,18 +450,29 @@ tbody td:first-child { color: var(--text); }
 .badge-gray { background: var(--bg3); color: var(--text2); border: 1px solid var(--border); }
 
 /* ── Modal & Top-Layer Popup System (v2.57) ── */
+html.modal-scroll-lock, body.modal-scroll-lock {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
 .modal-overlay {
   display: none; position: fixed; inset: 0; z-index: 2000;
   background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(5px);
   align-items: center; justify-content: center; padding: 16px;
   overflow: auto; box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 .modal-overlay.open { display: flex; }
+.modal-overlay.modal-underlay {
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
 .modal {
   position: relative;
   background: var(--bg2, #ffffff); border: 1px solid var(--border, #cbd5e1);
   border-radius: var(--radius-lg, 14px); padding: 24px 28px;
   width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 20px 60px -10px rgba(15, 23, 42, 0.35), 0 10px 25px -5px rgba(0, 0, 0, 0.15);
 }
 #modal-order .modal, #modal-order-detail .modal,
@@ -4733,18 +4744,68 @@ function ensureModalCloseButton(overlayEl, closeHandler) {
   }
 }
 
+function syncModalScrollLock() {
+  const overlays = Array.from(document.querySelectorAll('.modal-overlay')).filter(el => {
+    if (!el.isConnected) return false;
+    if (el.classList.contains('open')) return true;
+    return getComputedStyle(el).display !== 'none';
+  });
+
+  if (overlays.length > 0) {
+    document.documentElement.classList.add('modal-scroll-lock');
+    document.body.classList.add('modal-scroll-lock');
+    let topEl = overlays[0];
+    let topZ = -Infinity;
+    overlays.forEach(el => {
+      const z = Number(getComputedStyle(el).zIndex) || 0;
+      if (z >= topZ) {
+        topZ = z;
+        topEl = el;
+      }
+    });
+    overlays.forEach(el => {
+      el.classList.toggle('modal-underlay', el !== topEl);
+    });
+  } else {
+    document.documentElement.classList.remove('modal-scroll-lock');
+    document.body.classList.remove('modal-scroll-lock');
+    document.querySelectorAll('.modal-overlay.modal-underlay').forEach(el => el.classList.remove('modal-underlay'));
+  }
+}
+window.syncModalScrollLock = syncModalScrollLock;
+
+if (typeof MutationObserver !== 'undefined' && document.body) {
+  let _modalLockScheduled = false;
+  const _modalObserver = new MutationObserver(() => {
+    if (_modalLockScheduled) return;
+    _modalLockScheduled = true;
+    requestAnimationFrame(() => {
+      _modalLockScheduled = false;
+      syncModalScrollLock();
+    });
+  });
+  _modalObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'style']
+  });
+}
+
 function openModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
   modal.style.zIndex = getNextModalZIndex();
   ensureModalCloseButton(modal, () => closeModal(id));
   modal.classList.add('open');
+  syncModalScrollLock();
 }
 
 function closeModal(id) {
   const modal = document.getElementById(id);
   if (!modal || !confirmUnsavedForm(modal)) return false;
   modal.classList.remove('open');
+  syncModalScrollLock();
   return true;
 }
 
