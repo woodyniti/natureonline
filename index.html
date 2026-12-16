@@ -31263,22 +31263,28 @@ function renderEnquiryList() {
     const missingCostCount = items.filter(it => !(Number(it.unit_cost || 0) > 0)).length;
     const isChecked = _selectedEnquiryIds.has(e.id);
     const canSelect = e.status !== 'cancelled';
+    const cCode = typeof resolveCustomerCode === 'function' ? resolveCustomerCode(e) : '';
+    const sCode = (e.supplier_id || e.supplier_name) && typeof resolveSupplierCode === 'function'
+      ? resolveSupplierCode({ supplier_id: e.supplier_id, supplier_name: e.supplier_name })
+      : '';
     return `
       <div class="card" style="padding:14px;margin-bottom:10px;border:${isChecked ? '2px solid #0284c7' : '1px solid var(--border)'};background:${isChecked ? '#f0f9ff' : '#fff'}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               ${canSelect ? `<input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleEnquirySelection('${e.id}', this.checked)" title="เลือกเพื่อรวมเปิด PO หลาย Enquiry" style="width:16px;height:16px;cursor:pointer;accent-color:#0284c7">` : ''}
-              <span class="font-mono" style="font-weight:800;font-size:14px;color:#0369a1">${escapeHTML(e.enquiry_no || '-')}</span>
+              <span class="font-mono" style="font-weight:800;font-size:14px;color:#0369a1">${escapeHTML(e.enquiry_no || '-')}${miniCopyBtn(e.enquiry_no, 'เลขที่ Enquiry')}</span>
               ${_enquiryStatusBadge(e.status)}
               ${currency !== 'THB' ? `<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10.5px">💱 ${currency} × ${exchange_rate}</span>` : ''}
               <span style="font-size:12px;color:var(--text3)">📅 ${escapeHTML(e.enquiry_date || '-')}</span>
               ${missingCostCount > 0 ? `<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:10.5px">⚠️ รอราคา ${missingCostCount}/${items.length} รายการ</span>` : ''}
             </div>
-            <div style="margin-top:4px;font-size:13px;color:var(--text)">
-              👤 <b>${escapeHTML(e.customer_name || 'ลูกค้าทั่วไป')}</b>
-              ${e.customer_contact ? `<span style="color:var(--text2);font-size:12px"> · ${escapeHTML(e.customer_contact)}</span>` : ''}
-              ${e.supplier_name ? `<span style="color:#0f766e;font-size:12px;font-weight:600"> · 🏢 Supplier: ${escapeHTML(e.supplier_name)}</span>` : ''}
+            <div style="margin-top:4px;font-size:13px;color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:4px">
+              <span>👤</span>
+              ${cCode ? `<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}` : ''}
+              <b>${escapeHTML(e.customer_name || 'ลูกค้าทั่วไป')}</b>${miniCopyBtn(e.customer_name, 'ชื่อลูกค้า')}
+              ${e.customer_contact ? `<span style="color:var(--text2);font-size:12px"> · ${escapeHTML(e.customer_contact)}${miniCopyBtn(e.customer_contact, 'ผู้ติดต่อ')}</span>` : ''}
+              ${e.supplier_name ? `<span style="color:#0f766e;font-size:12px;font-weight:600"> · 🏢 ${sCode ? `<span class="font-mono" style="background:#f0fdf4;border:1px solid #bbf7d0;padding:0 4px;border-radius:3px;font-size:10px">${escapeHTML(sCode)}</span>${miniCopyBtn(sCode, 'รหัส Supplier')} ` : ''}${escapeHTML(e.supplier_name)}${miniCopyBtn(e.supplier_name, 'Supplier')}</span>` : ''}
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -31300,11 +31306,14 @@ function renderEnquiryList() {
             } else if (uCost > 0) {
               costHtml = `<b style="color:#0369a1">${fmtB(uCost)}</b>`;
             }
+            const prodObj = it.product_id ? (allProducts || []).find(p => p.id === it.product_id) : null;
+            const supSku = it.supplier_sku || prodObj?.supplier_sku || prodObj?.part_no || '';
             return `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;${idx > 0 ? 'border-top:1px dashed #e2e8f0;' : ''}font-size:12.5px;flex-wrap:wrap">
                 <div style="min-width:200px;flex:1">
-                  <b>${idx + 1}. ${escapeHTML(it.product_name || '-')}</b>
-                  ${it.sku ? `<span class="font-mono" style="font-size:10.5px;color:#0284c7;background:#eff6ff;padding:1px 5px;border-radius:4px;margin-left:4px">${escapeHTML(it.sku)}</span>` : ''}
+                  <b>${idx + 1}. ${escapeHTML(it.product_name || '-')}</b>${miniCopyBtn(it.product_name, 'ชื่อสินค้า')}
+                  ${it.sku ? `<span class="font-mono" style="font-size:10.5px;color:#0284c7;background:#eff6ff;padding:1px 5px;border-radius:4px;margin-left:4px">${escapeHTML(it.sku)}</span>${miniCopyBtn(it.sku, 'Item Code / SKU')}` : ''}
+                  ${supSku && supSku !== it.sku ? `<span class="font-mono" style="font-size:10.5px;color:#475569;background:#f1f5f9;padding:1px 5px;border-radius:4px;margin-left:4px">#${escapeHTML(supSku)}</span>${miniCopyBtn(supSku, 'Supplier SKU')}` : ''}
                   ${it.note ? `<div style="font-size:11px;color:#64748b">📝 ${escapeHTML(it.note)}</div>` : ''}
                 </div>
                 <div style="display:flex;gap:12px;align-items:center;font-family:var(--mono);font-size:12px;white-space:nowrap">
@@ -31667,9 +31676,11 @@ function renderEnquiryModalItems() {
         <input type="text" value="${escapeHTML(it.product_name || '')}" placeholder="พิมพ์ชื่อสินค้า / ขนาดสเปก หรือเลือกจากคลัง..."
           oninput="_enquiryModalItems[${idx}].product_name=this.value;searchEnquiryProduct(${idx},this.value)"
           style="flex:1;min-width:200px;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;font-size:12.5px;font-weight:600">
+        ${it.product_name ? miniCopyBtn(it.product_name, 'ชื่อสินค้า') : ''}
         <input type="text" value="${escapeHTML(it.sku || '')}" placeholder="SKU (ถ้ามี)"
           oninput="_enquiryModalItems[${idx}].sku=this.value"
           style="width:120px;background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;font-size:12px;font-family:var(--mono)">
+        ${it.sku ? miniCopyBtn(it.sku, 'Item Code / SKU') : ''}
         ${_enquiryModalItems.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" onclick="_enquiryModalItems.splice(${idx},1);renderEnquiryModalItems()" style="padding:3px 7px">✕</button>` : ''}
       </div>
       <div id="enq-prod-dd-${idx}" style="display:none;background:#fff;border:1px solid #93c5fd;border-radius:6px;max-height:150px;overflow-y:auto;margin-bottom:6px"></div>
