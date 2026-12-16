@@ -31179,6 +31179,14 @@ async function enquiry() {
         ${ENQUIRY_STATUSES.map(s => `<option value="${s.key}">${s.label}</option>`).join('')}
       </select>
       <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('enq-search').value='';document.getElementById('enq-status-filter').value='';renderEnquiryList()">📋 ทั้งหมด</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllVisibleEnquiries()" title="เลือก Enquiry ที่แสดงทั้งหมดเพื่อรวมเปิด PO">☑️ เลือกทั้งหมด</button>
+    </div>
+    <div id="enq-bulk-bar" style="display:none;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:10px;padding:8px 12px;margin-top:8px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div id="enq-bulk-summary" style="font-size:13px;font-weight:700;color:#1e40af"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="clearEnquirySelection()">✕ ล้างการเลือก</button>
+        <button type="button" id="enq-bulk-po-btn" class="btn btn-primary btn-sm" onclick="convertSelectedEnquiriesToPO()" style="background:#0284c7;border-color:#0284c7;font-weight:700">🛒 รวมเปิด PO</button>
+      </div>
     </div>
     <div id="enq-list" style="margin-top:10px"><div class="loading"><div class="spinner"></div></div></div>
   `);
@@ -31253,11 +31261,14 @@ function renderEnquiryList() {
     const totalCostEst = items.reduce((s, it) => s + (Number(it.qty || 1) * Number(it.unit_cost || 0)), 0);
     const totalForeignEst = currency !== 'THB' ? items.reduce((s, it) => s + (Number(it.qty || 1) * Number(it.foreign_unit_cost || 0)), 0) : 0;
     const missingCostCount = items.filter(it => !(Number(it.unit_cost || 0) > 0)).length;
+    const isChecked = _selectedEnquiryIds.has(e.id);
+    const canSelect = e.status !== 'cancelled';
     return `
-      <div class="card" style="padding:14px;margin-bottom:10px;border:1px solid var(--border)">
+      <div class="card" style="padding:14px;margin-bottom:10px;border:${isChecked ? '2px solid #0284c7' : '1px solid var(--border)'};background:${isChecked ? '#f0f9ff' : '#fff'}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              ${canSelect ? `<input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleEnquirySelection('${e.id}', this.checked)" title="เลือกเพื่อรวมเปิด PO หลาย Enquiry" style="width:16px;height:16px;cursor:pointer;accent-color:#0284c7">` : ''}
               <span class="font-mono" style="font-weight:800;font-size:14px;color:#0369a1">${escapeHTML(e.enquiry_no || '-')}</span>
               ${_enquiryStatusBadge(e.status)}
               ${currency !== 'THB' ? `<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10.5px">💱 ${currency} × ${exchange_rate}</span>` : ''}
@@ -31311,6 +31322,7 @@ function renderEnquiryList() {
           </div>` : ''}
       </div>`;
   }).join('');
+  _updateEnquiryBulkBar();
 }
 window.renderEnquiryList = renderEnquiryList;
 
@@ -31841,56 +31853,144 @@ function copyEnquiryForSupplier(enquiryId) {
 }
 window.copyEnquiryForSupplier = copyEnquiryForSupplier;
 
-async function convertEnquiryToPO(enquiryId) {
-  const e = (_allEnquiries || []).find(x => x.id === enquiryId);
-  if (!e) return;
-  const { currency, exchange_rate } = _getEnquiryCurrencyState(e);
-  const prefilled = (e.items || []).map(it => {
-    const fCost = Number(it.foreign_unit_cost || 0);
-    const thbCost = Number(it.unit_cost || 0);
-    const poCost = currency === 'USD'
-      ? (fCost > 0 ? fCost : (thbCost > 0 ? Number((thbCost / exchange_rate).toFixed(4)) : 0))
-      : thbCost;
-    const cnyRef = (currency === 'CNY' && fCost > 0) ? ` [¥${fmt(fCost)} × ${exchange_rate}]` : '';
-    return {
-      product_id: it.product_id || null,
-      product_name: it.product_name,
-      sku: it.sku || '',
-      qty_ordered: Number(it.qty || 1),
-      unit_cost: poCost,
-      internal_note: `Enquiry: ${e.enquiry_no} · ลูกค้า: ${e.customer_name}${cnyRef}${it.note ? ' · ' + it.note : ''}`
-    };
+const _selectedEnquiryIds = new Set();
+
+function _updateEnquiryBulkBar() {
+  const bar = document.getElementById('enq-bulk-bar');
+  const sumEl = document.getElementById('enq-bulk-summary');
+  const poBtn = document.getElementById('enq-bulk-po-btn');
+  if (!bar) return;
+  const selected = (_allEnquiries || []).filter(e => _selectedEnquiryIds.has(e.id) && e.status !== 'cancelled');
+  if (!selected.length) {
+    bar.style.display = 'none';
+    return;
+  }
+  const totalItems = selected.reduce((s, e) => s + (e.items?.length || 0), 0);
+  bar.style.display = 'flex';
+  if (sumEl) sumEl.textContent = `☑️ เลือกแล้ว ${selected.length} Enquiry (${totalItems} รายการสินค้า)`;
+  if (poBtn) poBtn.textContent = `🛒 รวมเปิด PO (${selected.length} Enquiry)`;
+}
+
+function toggleEnquirySelection(enquiryId, checked) {
+  if (checked) _selectedEnquiryIds.add(enquiryId);
+  else _selectedEnquiryIds.delete(enquiryId);
+  renderEnquiryList();
+}
+window.toggleEnquirySelection = toggleEnquirySelection;
+
+function selectAllVisibleEnquiries() {
+  const kw = (document.getElementById('enq-search')?.value || '').trim().toLowerCase();
+  const stF = document.getElementById('enq-status-filter')?.value || '';
+  const visible = (_allEnquiries || []).filter(e => {
+    if (e.status === 'cancelled') return false;
+    if (stF && e.status !== stF) return false;
+    if (!kw) return true;
+    const itemTxt = (e.items || []).map(it => `${it.product_name || ''} ${it.sku || ''} ${it.note || ''}`).join(' ');
+    const hay = `${e.enquiry_no || ''} ${e.customer_name || ''} ${e.customer_contact || ''} ${e.supplier_name || ''} ${e.note || ''} ${itemTxt}`.toLowerCase();
+    return kw.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
+  });
+  visible.forEach(e => _selectedEnquiryIds.add(e.id));
+  renderEnquiryList();
+}
+window.selectAllVisibleEnquiries = selectAllVisibleEnquiries;
+
+function clearEnquirySelection() {
+  _selectedEnquiryIds.clear();
+  renderEnquiryList();
+}
+window.clearEnquirySelection = clearEnquirySelection;
+
+async function _convertEnquiriesToPOInternal(enquiries) {
+  const list = (enquiries || []).filter(e => e && e.status !== 'cancelled');
+  if (!list.length) { toast('กรุณาเลือก Enquiry อย่างน้อย 1 รายการ', 'error'); return; }
+
+  const supIds = [...new Set(list.map(e => e.supplier_id).filter(Boolean))];
+  if (supIds.length > 1) {
+    const supNames = [...new Set(list.map(e => e.supplier_name).filter(Boolean))].join(', ');
+    if (!confirm(`Enquiry ที่เลือกมี Supplier มากกว่า 1 ราย (${supNames || supIds.length + ' ราย'})\nต้องการรวมเปิดเป็นใบ PO เดียวกันหรือไม่?`)) {
+      return;
+    }
+  }
+  const preferredSupplierId = supIds[0] || null;
+
+  const curStates = list.map(e => _getEnquiryCurrencyState(e));
+  const distinctCurs = [...new Set(curStates.map(c => c.currency))];
+  const allUsd = distinctCurs.length === 1 && distinctCurs[0] === 'USD';
+  const poUsdRate = allUsd ? (curStates[0]?.exchange_rate || 35) : 1;
+
+  const prefilled = [];
+  list.forEach((e, eIdx) => {
+    const { currency, exchange_rate } = curStates[eIdx];
+    (e.items || []).forEach(it => {
+      const fCost = Number(it.foreign_unit_cost || 0);
+      const thbCost = Number(it.unit_cost || 0);
+      const poCost = allUsd
+        ? (fCost > 0 ? fCost : (thbCost > 0 ? Number((thbCost / poUsdRate).toFixed(4)) : 0))
+        : thbCost;
+      const fxRef = (!allUsd && currency !== 'THB' && fCost > 0)
+        ? ` [${currency === 'USD' ? '$' : '¥'}${fmt(fCost)} × ${exchange_rate}]`
+        : '';
+      prefilled.push({
+        product_id: it.product_id || null,
+        product_name: it.product_name,
+        sku: it.sku || '',
+        qty_ordered: Number(it.qty || 1),
+        unit_cost: poCost,
+        internal_note: `Enquiry: ${e.enquiry_no} · ลูกค้า: ${e.customer_name}${fxRef}${it.note ? ' · ' + it.note : ''}`
+      });
+    });
   });
 
-  if (e.status !== 'converted_po') {
+  if (!prefilled.length) { toast('ไม่พบรายการสินค้าใน Enquiry ที่เลือก', 'error'); return; }
+
+  const toUpdate = list.filter(e => e.status !== 'converted_po');
+  if (toUpdate.length) {
     if (!_enquiryUseLocalFallback) {
-      await sb.from('enquiries').update({ status: 'converted_po', updated_at: new Date().toISOString() }).eq('id', e.id).catch(()=>{});
+      await Promise.all(toUpdate.map(e =>
+        sb.from('enquiries').update({ status: 'converted_po', updated_at: new Date().toISOString() }).eq('id', e.id).catch(()=>{})
+      ));
     } else {
       const localList = _readLocalEnquiries();
-      const target = localList.find(x => x.id === e.id);
-      if (target) target.status = 'converted_po';
+      toUpdate.forEach(e => {
+        const target = localList.find(x => x.id === e.id);
+        if (target) target.status = 'converted_po';
+      });
       _writeLocalEnquiries(localList);
     }
   }
 
+  _selectedEnquiryIds.clear();
   await showPage('purchase');
   setTimeout(() => {
-    openNewPO(prefilled, e.supplier_id || null);
-    if (currency === 'USD') {
+    openNewPO(prefilled, preferredSupplierId);
+    if (allUsd) {
       const curEl = document.getElementById('po-currency');
       const exEl = document.getElementById('po-exrate');
       if (curEl) curEl.value = 'USD';
-      if (exEl) exEl.value = String(exchange_rate);
+      if (exEl) exEl.value = String(poUsdRate);
       if (typeof togglePoCurrency === 'function') togglePoCurrency();
     }
     const noteEl = document.getElementById('po-note');
     if (noteEl && !noteEl.value.trim()) {
-      const fxNote = currency !== 'THB' ? ` [${currency} × ${exchange_rate}]` : '';
-      noteEl.value = `อ้างอิง Enquiry: ${e.enquiry_no} (ลูกค้า: ${e.customer_name})${fxNote}`;
+      const refs = list.map(e => `${e.enquiry_no} (${e.customer_name || '-'})`).join(', ');
+      const fxNote = allUsd ? ` [USD × ${poUsdRate}]` : '';
+      noteEl.value = `อ้างอิง Enquiry: ${refs}${fxNote}`;
     }
   }, 250);
 }
+
+async function convertEnquiryToPO(enquiryId) {
+  const e = (_allEnquiries || []).find(x => x.id === enquiryId);
+  if (!e) return;
+  await _convertEnquiriesToPOInternal([e]);
+}
 window.convertEnquiryToPO = convertEnquiryToPO;
+
+async function convertSelectedEnquiriesToPO() {
+  const selected = (_allEnquiries || []).filter(e => _selectedEnquiryIds.has(e.id) && e.status !== 'cancelled');
+  await _convertEnquiriesToPOInternal(selected);
+}
+window.convertSelectedEnquiriesToPO = convertSelectedEnquiriesToPO;
 
 // ═══════════════════════════════════════════════════════════════
 // SEALTHAI v1.35: CHINA IMPORT & LANDED COST TRACKING
