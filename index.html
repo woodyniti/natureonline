@@ -9443,7 +9443,8 @@ async function loadOrders() {
             ? `<div style="margin-top:2px"><span class="badge ds-closed" onclick="event.stopPropagation();openOrderFulfillmentModal('${o.id}')" style="cursor:pointer;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;display:inline-flex;align-items:center;gap:3px" title="อนุมัติปิดเอกสารแบบ SAP B1 แล้ว โดย: ${escapeHTML(sapCloseData?.approved_by || 'Admin')}">🔒 ปิดเอกสาร (SAP B1)</span></div>`
             : '';
 
-          return `<tr>
+          const isOrderCompleted = !cancelled && (o.doc_status === 'closed' || Boolean(sapCloseData) || ['shipped', 'delivered'].includes(o.shipping_status));
+          return `<tr${isOrderCompleted ? ' style="background:#f1f5f9"' : ''}>
           <td style="text-align:center" onclick="event.stopPropagation()">
             ${hasAR
               ? `<span style="color:var(--blue);font-size:11px;font-weight:700" title="ออก AR Invoice แล้ว: ${escapeHTML(linkedAR.ar_no)}">📄</span>`
@@ -9535,8 +9536,11 @@ async function loadOrders() {
 
   // Mobile cards
   if (ordCardsEl) {
-    ordCardsEl.innerHTML = rows.map(o=>`
-    <div class="mobile-only" style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px;cursor:pointer;box-shadow:0 1px 4px rgba(99,115,150,0.08)" onclick="viewOrder('${o.id}')">
+    ordCardsEl.innerHTML = rows.map(o=>{
+    const sapCloseM = (typeof getSAPCloseData === 'function') ? getSAPCloseData(o) : null;
+    const isOrderDoneM = !isOrderCancelled(o) && (o.doc_status === 'closed' || Boolean(sapCloseM) || ['shipped', 'delivered'].includes(o.shipping_status));
+    return `
+    <div class="mobile-only" style="background:${isOrderDoneM ? '#f1f5f9' : 'var(--bg2)'};border:1px solid ${isOrderDoneM ? '#cbd5e1' : 'var(--border)'};border-radius:10px;padding:14px;margin-bottom:10px;cursor:pointer;box-shadow:0 1px 4px rgba(99,115,150,0.08)" onclick="viewOrder('${o.id}')">
       <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px">
         <div>
           ${(()=>{ const cCode = resolveCustomerCode(o); return cCode ? `<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px">🏷️ ${escapeHTML(cCode)}</span>${miniCopyBtn(cCode, 'รหัสลูกค้า')}</div>` : ''; })()}
@@ -9702,7 +9706,7 @@ async function loadOrders() {
         </div>
       </div>
     </div>
-  `).join('');
+  `;}).join('');
   }
   window._lastLoadedOrders = rows;
   window.allOrders = rows;
@@ -26943,7 +26947,8 @@ async function loadQuotes() {
     '</tr></thead><tbody>' +
     rows.map(q=>{
       const qCode = resolveCustomerCode(q);
-      return '<tr style="cursor:pointer" onclick="viewQuote(&quot;'+q.id+'&quot;)">'+
+      const isQtDone = ['accepted','converted'].includes(q.status) || Boolean(q.converted_order_id);
+      return '<tr style="cursor:pointer'+(isQtDone?';background:#f1f5f9;color:#475569':'')+'" onclick="viewQuote(&quot;'+q.id+'&quot;)">'+
       '<td>'+q.quote_date+'</td>'+
       '<td class="font-mono" style="font-size:12px;color:var(--text3)">'+escapeHTML(q.quote_no||'-')+miniCopyBtn(q.quote_no,'เลขที่ใบเสนอราคา')+'</td>'+
       '<td style="font-weight:500">'+(qCode?'<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-right:5px">'+escapeHTML(qCode)+'</span>'+miniCopyBtn(qCode,'รหัสลูกค้า')+' ':'')+escapeHTML(q.customer_name||'-')+miniCopyBtn(q.customer_name,'ลูกค้า')+(q.customer_contact?'<div style="font-size:11px;color:var(--text3)">👤 '+escapeHTML(q.customer_contact)+miniCopyBtn(q.customer_contact,'Contact Person')+'</div>':'')+'</td>'+
@@ -26959,7 +26964,7 @@ async function loadQuotes() {
     '</tr>'; }).join('')+
     '</tbody></table></div>' +
     '<div class="mobile-only">' +
-    rows.map(q=>{ const qCodeM = resolveCustomerCode(q); return '<div class="order-card" onclick="viewQuote(&quot;'+q.id+'&quot;)" style="cursor:pointer">'+
+    rows.map(q=>{ const qCodeM = resolveCustomerCode(q); const isQtDoneM = ['accepted','converted'].includes(q.status) || Boolean(q.converted_order_id); return '<div class="order-card" onclick="viewQuote(&quot;'+q.id+'&quot;)" style="cursor:pointer'+(isQtDoneM?';background:#f1f5f9;border-color:#cbd5e1':'')+'">'+
       '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">'+
         '<div>'+(qCodeM?'<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">🏷️ '+escapeHTML(qCodeM)+'</span>'+miniCopyBtn(qCodeM,'รหัสลูกค้า')+'</div>':'')+'<div style="font-weight:600">'+escapeHTML(q.customer_name||'-')+miniCopyBtn(q.customer_name,'ลูกค้า')+'</div>'+
         (q.customer_contact?'<div style="font-size:11px;color:var(--text2)">👤 '+escapeHTML(q.customer_contact)+miniCopyBtn(q.customer_contact,'Contact Person')+'</div>':'')+
@@ -29908,7 +29913,8 @@ async function loadGRPO() {
       const totalReceived = items.reduce((s,i)=>s+Number(i.qty_received||0),0);
       const pending = items.reduce((s,i)=>s+Math.max(0,Number(i.qty_ordered||0)-Number(i.qty_received||0)),0);
       const supRef = getPOSupplierRef(po);
-      return '<tr>' +
+      const isGRDone = ['received','completed'].includes(po.status) && pending <= 0;
+      return '<tr'+(isGRDone?' style="background:#f1f5f9;color:#475569"':'')+'>' +
         '<td>'+po.po_date+'</td>' +
         '<td class="font-mono" style="font-size:12px;color:var(--text3)">'+(po.po_no||'-')+
           (supRef ? '<div style="font-size:10.5px;color:var(--blue);font-weight:600">🏷️ '+escapeHTML(supRef)+'</div>' : '')+
@@ -29936,7 +29942,8 @@ async function loadGRPO() {
       const totalOrdered  = items.reduce((s,i)=>s+Number(i.qty_ordered||0),0);
       const totalReceived = items.reduce((s,i)=>s+Number(i.qty_received||0),0);
       const pending = items.reduce((s,i)=>s+Math.max(0,Number(i.qty_ordered||0)-Number(i.qty_received||0)),0);
-      return '<div class="order-card">' +
+      const isGRDoneM = ['received','completed'].includes(po.status) && pending <= 0;
+      return '<div class="order-card"'+(isGRDoneM?' style="background:#f1f5f9;border-color:#cbd5e1"':'')+'>' +
         '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px">' +
           '<div>' +
             '<div style="font-weight:600">'+(po.supplier_name||'-')+'</div>' +
@@ -31268,12 +31275,13 @@ function renderEnquiryList() {
     const missingCostCount = items.filter(it => !(Number(it.unit_cost || 0) > 0)).length;
     const isChecked = _selectedEnquiryIds.has(e.id);
     const canSelect = e.status !== 'cancelled';
+    const isEnqDone = e.status === 'converted_po';
     const cCode = typeof resolveCustomerCode === 'function' ? resolveCustomerCode(e) : '';
     const sCode = (e.supplier_id || e.supplier_name) && typeof resolveSupplierCode === 'function'
       ? resolveSupplierCode({ supplier_id: e.supplier_id, supplier_name: e.supplier_name })
       : '';
     return `
-      <div class="card" style="padding:14px;margin-bottom:10px;border:${isChecked ? '2px solid #0284c7' : '1px solid var(--border)'};background:${isChecked ? '#f0f9ff' : '#fff'}">
+      <div class="card" style="padding:14px;margin-bottom:10px;border:${isChecked ? '2px solid #0284c7' : (isEnqDone ? '1px solid #cbd5e1' : '1px solid var(--border)')};background:${isChecked ? '#f0f9ff' : (isEnqDone ? '#f1f5f9' : '#fff')}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -40409,7 +40417,8 @@ async function loadAPs(){
     rows.map(ap=>{
       const remaining=Number(ap.total_amount)-Number(ap.paid_amount||0);
       const apSupCode = resolveSupplierCode(ap);
-      return '<tr>'+
+      const isAPDone = ap.status === 'paid' || remaining <= 0.01;
+      return '<tr'+(isAPDone?' style="background:#f1f5f9;color:#475569"':'')+'>'+
         '<td>'+ap.ap_date+'</td>'+
         '<td class="font-mono" style="font-size:12px;color:var(--text3)"><a href="javascript:void(0)" onclick="openAPDetail(&quot;'+ap.id+'&quot;)" style="color:var(--blue);font-weight:700;text-decoration:underline">'+escapeHTML(ap.ap_no||'-')+'</a>'+miniCopyBtn(ap.ap_no,'เลขที่ AP')+'</td>'+
         '<td style="font-weight:500">'+(apSupCode?'<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-right:5px">'+escapeHTML(apSupCode)+'</span>'+miniCopyBtn(apSupCode,'รหัส Supplier')+' ':'')+'<a href="javascript:void(0)" onclick="openAPDetail(&quot;'+ap.id+'&quot;)" style="color:inherit;text-decoration:none;cursor:pointer">'+escapeHTML(ap.supplier_name||'-')+'</a>'+miniCopyBtn(ap.supplier_name,'Supplier')+'</td>'+
@@ -40428,7 +40437,8 @@ async function loadAPs(){
     rows.map(ap=>{
       const remaining=Number(ap.total_amount)-Number(ap.paid_amount||0);
       const apSupCodeM = resolveSupplierCode(ap);
-      return '<div class="order-card">'+
+      const isAPDoneM = ap.status === 'paid' || remaining <= 0.01;
+      return '<div class="order-card"'+(isAPDoneM?' style="background:#f1f5f9;border-color:#cbd5e1"':'')+'>'+
         '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">'+
           '<div>'+(apSupCodeM?'<div style="margin-bottom:2px"><span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">🏷️ '+escapeHTML(apSupCodeM)+'</span>'+miniCopyBtn(apSupCodeM,'รหัส Supplier')+'</div>':'')+'<div style="font-weight:600"><a href="javascript:void(0)" onclick="openAPDetail(&quot;'+ap.id+'&quot;)" style="color:inherit;text-decoration:none">'+escapeHTML(ap.supplier_name||'-')+'</a>'+miniCopyBtn(ap.supplier_name,'Supplier')+'</div>'+
           '<div style="font-size:11px;color:var(--text3)">'+ap.ap_date+' · <a href="javascript:void(0)" onclick="openAPDetail(&quot;'+ap.id+'&quot;)" style="color:var(--blue);font-weight:600">'+escapeHTML(ap.ap_no||'-')+'</a>'+miniCopyBtn(ap.ap_no,'เลขที่ AP')+'</div></div>'+
@@ -42858,7 +42868,8 @@ async function loadAR() {
 
           const hasPayments = pays.length > 0;
           const canSelect = r.status !== 'cancelled';
-          return '<tr>' +
+          const isARDone = r.status === 'paid' || (r.status !== 'cancelled' && remain <= 0.01);
+          return '<tr' + (isARDone ? ' style="background:#f1f5f9;color:#475569"' : '') + '>' +
             '<td style="text-align:center" onclick="event.stopPropagation()">' +
               (canSelect
                 ? '<input type="checkbox" class="chk-ar-select" data-id="' + r.id + '" data-remain="' + remain + '" data-total="' + (r.total_amount||0) + '" data-paid="' + (r.paid_amount||0) + '" data-status="' + r.status + '" data-haspay="' + (hasPayments ? '1' : '0') + '" data-paydate="' + (latestPayDate||'') + '" data-name="' + escapeHTML(r.customer_name||'') + '" data-no="' + escapeHTML(r.ar_no||'') + '" onchange="updateARSelectCount()">'
@@ -42892,7 +42903,8 @@ async function loadAR() {
           const latestPayDateM = paysM.length ? paysM[0].pay_date : null;
 
           const arCodeM = resolveCustomerCode(r);
-          return '<div class="m-card" onclick="openARDetail(\'' + r.id + '\')">' +
+          const isARDoneM = r.status === 'paid' || (r.status !== 'cancelled' && remain <= 0.01);
+          return '<div class="m-card" onclick="openARDetail(\'' + r.id + '\')"' + (isARDoneM ? ' style="background:#f1f5f9;border-color:#cbd5e1"' : '') + '>' +
             '<div class="m-card-row"><div>'+(arCodeM?'<div style="margin-bottom:2px"><span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">🏷️ '+escapeHTML(arCodeM)+'</span>'+miniCopyBtn(arCodeM,'รหัสลูกค้า')+'</div>':'')+'<div class="m-card-title">'+statusBadge(r.status,overpaid)+' '+escapeHTML(r.customer_name||'-')+miniCopyBtn(r.customer_name,'ลูกค้า')+'</div><div class="m-card-sub">'+escapeHTML(r.ar_no||'-')+miniCopyBtn(r.ar_no,'เลขที่ AR')+' · เปิด '+(r.ar_date||'-')+(ordM ? '<br>🛒 '+escapeHTML(ordM.orderNo)+miniCopyBtn(ordM.orderNo,'เลขที่ SO')+(ordM.ref?' · 📄 '+escapeHTML(ordM.ref)+miniCopyBtn(ordM.ref,'Ref'):''):'')+'</div></div><div class="m-card-right"><div class="m-card-amount">'+fmtB(r.total_amount||0)+'</div><div style="font-size:11px;color:'+(overpaid>0.01?'#c2410c':'var(--red)')+'">'+(overpaid>0.01?'รับเกิน '+fmtB(overpaid):'ค้าง '+fmtB(remain))+'</div></div></div>' +
             '<div class="m-card-meta"><span>'+(overdue?'⚠️ เกิน due date':'📅 ครบ '+(r.due_date||'-'))+'</span><span style="color:var(--green)">'+(latestPayDateM ? '💵 รับ ' + latestPayDateM + ' ('+fmtB(r.paid_amount||0)+')' : 'ยังไม่ได้รับเงิน')+'</span></div>' +
             '</div>';
