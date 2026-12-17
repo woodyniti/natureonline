@@ -33767,7 +33767,8 @@ function renderPODocumentsTable(rows, lastReceiptByPO, from, to) {
         : '';
 
       const poSupCode = resolveSupplierCode(po);
-      return '<tr style="cursor:pointer" onclick="viewPO(&quot;' + po.id + '&quot;)">' +
+      const isCompletedPO = ['received', 'completed'].includes(po.status);
+      return '<tr style="cursor:pointer' + (isCompletedPO ? ';background:#f1f5f9;color:#475569' : '') + '" onclick="viewPO(&quot;' + po.id + '&quot;)">' +
         '<td style="text-align:center;font-weight:700;color:var(--text3);font-family:var(--mono);font-size:12px">' + (idx + 1) + '</td>' +
         '<td>' + po.po_date + (((from && po.po_date < from) || (to && po.po_date > to)) ? '<div style="font-size:10px;color:var(--blue)">ค้างจากช่วงอื่น</div>' : '') + '</td>' +
         '<td class="font-mono" style="font-size:12px;color:var(--text3)">' + escapeHTML(po.po_no || '-') + miniCopyBtn(po.po_no, 'เลขที่ PO') +
@@ -33801,7 +33802,8 @@ function renderPODocumentsTable(rows, lastReceiptByPO, from, to) {
 
       const supRef = getPOSupplierRef(po);
       const poSupCodeM = resolveSupplierCode(po);
-      return '<div class="order-card" onclick="viewPO(&quot;' + po.id + '&quot;)" style="cursor:pointer">' +
+      const isCompletedPOM = ['received', 'completed'].includes(po.status);
+      return '<div class="order-card" onclick="viewPO(&quot;' + po.id + '&quot;)" style="cursor:pointer' + (isCompletedPOM ? ';background:#f1f5f9;border-color:#cbd5e1' : '') + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">' +
           '<div>' + (poSupCodeM ? '<div style="margin-bottom:2px"><span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">🏷️ ' + escapeHTML(poSupCodeM) + '</span>' + miniCopyBtn(poSupCodeM, 'รหัส Supplier') + '</div>' : '') + '<div style="font-weight:600">' + escapeHTML(po.supplier_name || '-') + miniCopyBtn(po.supplier_name, 'Supplier') + '</div>' +
           '<div style="font-size:11px;color:var(--text3)"><span style="font-weight:700;color:var(--accent);margin-right:4px">#' + (idx + 1) + '</span> · ' + po.po_date + ' · ' + escapeHTML(po.po_no || '-') + miniCopyBtn(po.po_no, 'เลขที่ PO') + (supRef ? ' · <span style="color:var(--blue);font-weight:600">Ref: ' + escapeHTML(supRef) + miniCopyBtn(supRef, 'Ref ผู้ขาย') + '</span>' : '') + (((from && po.po_date < from) || (to && po.po_date > to)) ? ' · <span style="color:var(--blue);font-weight:600">ค้างจากช่วงอื่น</span>' : '') + '</div></div>' +
@@ -33995,7 +33997,8 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
         ? `<div style="font-size:11px;color:#0284c7;font-family:sans-serif" title="${escapeHTML(item.internal_note)}">📝 ${escapeHTML(item.internal_note)}</div>`
         : '';
 
-      return '<tr style="cursor:pointer" onclick="viewPO(&quot;' + item.po.id + '&quot;)">' +
+      const isItemCompleted = ['received', 'completed'].includes(item.po.status) || (item.po.status !== 'cancelled' && item.ordered > 0 && item.received >= item.ordered);
+      return '<tr style="cursor:pointer' + (isItemCompleted ? ';background:#f1f5f9;color:#475569' : '') + '" onclick="viewPO(&quot;' + item.po.id + '&quot;)">' +
         '<td style="text-align:center;font-weight:700;color:var(--text3);font-family:var(--mono);font-size:11.5px">' + (idx + 1) + '</td>' +
         '<td style="white-space:nowrap;font-size:12px">' + item.po.po_date + (item.po.expected_date ? `<div style="font-size:10px;color:var(--text3)">คาด: ${item.po.expected_date}</div>` : '') + '</td>' +
         '<td class="font-mono" style="font-size:12px;color:var(--accent);font-weight:700">' + (item.po.po_no || '-') + '<div style="margin-top:2px">' + poBadge(item.po.status) + '</div></td>' +
@@ -34017,7 +34020,8 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
     allItems.map((item, idx) => {
       const p = item.product;
       const sku = item.sku || p?.sku || p?.supplier_sku || '';
-      return '<div class="order-card" onclick="viewPO(&quot;' + item.po.id + '&quot;)" style="cursor:pointer;padding:10px;margin-bottom:8px">' +
+      const isItemCompletedM = ['received', 'completed'].includes(item.po.status) || (item.po.status !== 'cancelled' && item.ordered > 0 && item.received >= item.ordered);
+      return '<div class="order-card" onclick="viewPO(&quot;' + item.po.id + '&quot;)" style="cursor:pointer;padding:10px;margin-bottom:8px' + (isItemCompletedM ? ';background:#f1f5f9;border-color:#cbd5e1' : '') + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px">' +
           '<div>' +
             '<span style="font-size:11px;color:var(--text3);font-family:var(--mono);font-weight:700;margin-right:4px">#' + (idx + 1) + '</span>' +
