@@ -33054,6 +33054,7 @@ async function purchase() {
         <option value="">ทุกสถานะ</option>
         ${PO_STATUSES.map(s=>'<option value="'+s.key+'">'+s.th+'</option>').join('')}
       </select>
+      <button type="button" id="po-draft-quick-btn" class="btn btn-secondary btn-sm" onclick="toggleDraftPOFilter()" style="background:#fffbeb;color:#92400e;border-color:#fcd34d;font-weight:700" title="กรองดูเฉพาะ Draft PO ที่ยังไม่ส่ง">📝 เฉพาะ Draft PO</button>
       <select id="po-sort" onchange="loadPOs()" style="background:#fff;border:1px solid var(--border2);border-radius:6px;padding:5px 8px;font-size:13px">
         <option value="date_desc" selected>📅 วันที่ล่าสุด (ใหม่ → เก่า)</option>
         <option value="date_asc">📅 วันที่ (เก่า → ใหม่)</option>
@@ -33068,6 +33069,7 @@ async function purchase() {
     </div>
     <div style="font-size:11px;color:var(--text3);margin:-5px 0 10px">มุมมองเริ่มต้นรวม PO แบบร่าง/ส่งแล้ว/รับบางส่วนจากทุกเดือน · เมื่อเลือกวัน เดือน หรือปี ตารางและแดชบอร์ดจะกรองเฉพาะช่วงนั้น (การ์ดค้างรับยังแสดงทุกเดือน)</div>
     <div id="po-dashboard-cards" style="margin-bottom:12px"></div>
+    <div id="po-draft-card" class="po-pending-card" style="display:none;background:linear-gradient(135deg,#fffbeb,#fff);border-color:#fcd34d" aria-live="polite"></div>
     <div id="po-pending-card" class="po-pending-card" aria-live="polite"><div style="color:#1e40af;font-weight:700">📦 PO ที่ยังไม่รับเข้า · ทุกเดือน</div><div style="font-size:12px;color:#1e40af;margin-top:5px">กำลังตรวจรายการค้างรับ...</div></div>
     <div class="card" id="po-list"><div class="loading"><div class="spinner"></div></div></div>
 
@@ -33580,6 +33582,13 @@ async function loadPOs() {
   renderPODashboardCards(rows, from, to);
   updatePOViewToggle();
   renderPOActiveView();
+  const draftBtn = document.getElementById('po-draft-quick-btn');
+  if (draftBtn) {
+    const isDraftOnly = document.getElementById('po-status')?.value === 'draft';
+    draftBtn.style.background = isDraftOnly ? '#d97706' : '#fffbeb';
+    draftBtn.style.color = isDraftOnly ? '#fff' : '#92400e';
+    draftBtn.style.borderColor = isDraftOnly ? '#b45309' : '#fcd34d';
+  }
 }
 
 function getPOPeriodDisplayLabel(from, to) {
@@ -34072,9 +34081,63 @@ function renderPOListReceiptDate(po, actualDate) {
 
 let _pendingPOCardTimer = null;
 let _pendingPOCardExpanded = false;
+let _draftPOCardExpanded = false;
 function schedulePendingPOCardRefresh() {
   clearTimeout(_pendingPOCardTimer);
-  _pendingPOCardTimer = setTimeout(loadPendingPOCard, 250);
+  _pendingPOCardTimer = setTimeout(() => {
+    loadDraftPOCard();
+    loadPendingPOCard();
+  }, 250);
+}
+
+function toggleDraftPOFilter() {
+  const sel = document.getElementById('po-status');
+  if (!sel) return;
+  sel.value = sel.value === 'draft' ? '' : 'draft';
+  loadPOs();
+}
+window.toggleDraftPOFilter = toggleDraftPOFilter;
+
+async function loadDraftPOCard() {
+  const card = document.getElementById('po-draft-card');
+  if (!card || !currentShop?.id) return;
+  const shopId = currentShop.id;
+  try {
+    const { data, error } = await sb.from('purchase_orders')
+      .select('id,po_no,po_date,supplier_name,total_amount,status,note,purchase_order_items(id,product_name,qty_ordered,unit_cost)')
+      .eq('shop_id', shopId)
+      .eq('status', 'draft')
+      .order('po_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    if (!card.isConnected || currentShop?.id !== shopId) return;
+    const rows = data || [];
+    if (!rows.length) {
+      card.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+    card.style.display = 'block';
+    const totalAmt = rows.reduce((s, po) => s + Number(po.total_amount || 0), 0);
+    const totalLines = rows.reduce((s, po) => s + (po.purchase_order_items || []).length, 0);
+    const shown = _draftPOCardExpanded ? rows : rows.slice(0, 4);
+    card.innerHTML = `<div class="po-pending-heading"><div><div style="font-size:13px;color:#92400e;font-weight:700">📝 Draft PO (แบบร่างรอส่งสั่งซื้อ) · ทุกเดือน</div><div class="po-pending-count" style="color:#b45309">${rows.length} <span style="font-size:13px;font-weight:500">ใบสั่งซื้อ</span></div><div style="font-size:11px;color:#92400e;margin-top:4px">${totalLines} รายการสินค้า · ยอดรวมประมาณ <b>${fmtB(totalAmt)}</b></div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${rows.length > 4 ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleDraftPOCard()">${_draftPOCardExpanded ? 'ย่อรายการ' : 'ดู Draft ทั้งหมด →'}</button>` : ''}<button type="button" class="btn btn-secondary btn-sm" onclick="toggleDraftPOFilter()" style="background:#fef3c7;color:#92400e;border-color:#fcd34d">กรองเฉพาะ Draft ในตาราง</button></div></div>` +
+      `<div class="po-pending-list${_draftPOCardExpanded ? ' expanded' : ''}">${shown.map(po => {
+        const items = po.purchase_order_items || [];
+        return `<div class="po-pending-entry" style="border-color:#fde68a"><details><summary><span style="min-width:0;width:100%"><b style="color:#b45309">${escapeHTML(po.po_no || '-')}</b> ${miniCopyBtn(po.po_no, 'เลขที่ PO')} ${poBadge(po.status)}
+          <span style="display:block;font-size:11px;color:var(--text3);margin-top:3px">${escapeHTML(po.supplier_name || '-')} · วันที่ PO ${escapeHTML(pendingPOReadableDate(po.po_date))}</span>
+          <span style="display:block;font-size:12px;font-weight:700;color:#92400e;margin-top:4px">${fmtB(po.total_amount || 0)} · ${items.length} รายการ</span>
+          ${items.length ? `<span style="display:block;font-size:11px;color:var(--text2);margin-top:4px;overflow-wrap:anywhere">↳ ${escapeHTML(items[0].product_name || '-')} (${fmt(items[0].qty_ordered || 0)} ชิ้น)${items.length > 1 ? ` · อีก ${items.length - 1} รายการ` : ''}</span>` : ''}
+        </span></summary><div style="margin-top:9px">${items.map((it, i) => `<div class="po-pending-item"><span style="min-width:0;overflow-wrap:anywhere">${i + 1}. ${escapeHTML(it.product_name || '-')}</span><span style="white-space:nowrap;text-align:right"><b>${fmt(it.qty_ordered || 0)}</b> ชิ้น</span></div>`).join('')}</div></details><div class="po-pending-actions"><button type="button" class="btn btn-warning btn-sm" onclick="editPO('${escapeHTML(po.id)}')">✏️ แก้ไข</button><button type="button" class="btn btn-secondary btn-sm" onclick="viewPO('${escapeHTML(po.id)}')">ดู PO</button></div></div>`;
+      }).join('')}</div>`;
+  } catch (error) {
+    console.error('loadDraftPOCard failed:', error);
+  }
+}
+
+function toggleDraftPOCard() {
+  _draftPOCardExpanded = !_draftPOCardExpanded;
+  return loadDraftPOCard();
 }
 
 function pendingPOCardToday() {
