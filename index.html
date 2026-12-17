@@ -30801,8 +30801,9 @@ function renderHotSellingOOSCards() {
             <span>${fmt(p.sales90)} ชิ้น (${p.orderCount90} ครั้ง)</span>
           </div>
         </div>
-        <div style="font-size:12px; font-weight:600; color:var(--text);">
-          📦 แนะนำสั่ง: <span style="color:var(--accent);">${fmt(p.suggestedQty)}</span> ชิ้น
+        <div style="font-size:12px; font-weight:600; color:var(--text); display:flex; justify-content:space-between; align-items:center; gap:4px; flex-wrap:wrap;">
+          <span>📦 แนะนำสั่ง: <span style="color:var(--accent);">${fmt(p.suggestedQty)}</span> ชิ้น</span>
+          <span style="font-size:11px; padding:1px 6px; border-radius:4px; ${Number(p.factory_stock || 0) > 0 ? 'background:#fef3c7;color:#92400e;border:1px solid #fde68a' : 'background:#f1f5f9;color:#64748b'}">🏭 รง. ${fmt(p.factory_stock || 0)}</span>
         </div>
         <div style="font-size:12px; color:var(--text2);">
           💰 มูลค่า: <span style="font-weight:600;">${fmtB(estVal)}</span>
@@ -30925,6 +30926,7 @@ function renderStockPlanningTable(items) {
           <th>SKU / เบอร์ซีล / ขนาด</th>
           <th>ชื่อสินค้า & กลยุทธ์</th>
           <th class="text-right">คงเหลือ</th>
+          <th class="text-right" title="สต๊อกคงเหลือที่โรงงาน (ECOSEAL)">🏭 รง.</th>
           <th class="text-right">ระหว่างทาง</th>
           <th class="text-right" title="ยอดขายเฉลี่ย 30 วัน / 60 วัน (2 เดือน) / 90 วัน">ขาย 30 / 60 / 90 วัน</th>
           <th class="text-right" title="จำนวนวันที่สต๊อกจะพอขาย">Days of Stock</th>
@@ -30966,6 +30968,9 @@ function renderStockPlanningTable(items) {
               </td>
               <td class="text-right font-mono ${isZero ? 'text-red' : 'text-green'}" style="font-weight:700;cursor:pointer" onclick="viewProductInventoryPosting('${p.id}')" title="คลิกดูประวัติการเคลื่อนไหวสต๊อก (Inventory Posting List)">
                 ${fmt(p.stock_qty)}${isZero ? ' ❌' : ''} <span style="font-size:10px;color:var(--blue)">🔍</span>
+              </td>
+              <td class="text-right font-mono" style="font-weight:700;color:${Number(p.factory_stock||0) > 0 ? '#b45309' : 'var(--text3)'};${Number(p.factory_stock||0) > 0 ? 'background:rgba(245,158,11,0.06)' : ''}">
+                ${Number(p.factory_stock||0) > 0 ? fmt(p.factory_stock) : '0'}
               </td>
               <td class="text-right font-mono" style="color:var(--purple)">
                 ${p.inTransit > 0 ? `+${fmt(p.inTransit)}` : '<span style="color:var(--text3)">-</span>'}
@@ -31074,11 +31079,11 @@ function createPOFromSelectedPlanning() {
 
 function exportStockPlanningCSV() {
   if (!planningProducts.length) { toast('ไม่มีข้อมูลสำหรับ Export', 'error'); return; }
-  const headers = ['SKU', 'Supplier SKU', 'Part No', 'ชื่อสินค้า', 'หมวดหมู่', 'ขนาด IDxODxW', 'วัสดุ', 'ปากซีล', 'เกรด ABC', 'คงเหลือ OnHand', 'ระหว่างทาง InTransit', 'ขาย 30 วัน', 'ขาย 90 วัน', 'ขาย 180 วัน', 'Days of Stock', 'Safety Stock', 'Reorder Point ROP', 'Lead Time วัน', 'MOQ', 'แนะนำสั่งซื้อ ชิ้น', 'ราคาซื้อ บาท', 'มูลค่าสั่งซื้อ บาท', 'สถานะ'];
+  const headers = ['SKU', 'Supplier SKU', 'Part No', 'ชื่อสินค้า', 'หมวดหมู่', 'ขนาด IDxODxW', 'วัสดุ', 'ปากซีล', 'เกรด ABC', 'คงเหลือ OnHand', 'สต๊อกโรงงาน', 'ระหว่างทาง InTransit', 'ขาย 30 วัน', 'ขาย 90 วัน', 'ขาย 180 วัน', 'Days of Stock', 'Safety Stock', 'Reorder Point ROP', 'Lead Time วัน', 'MOQ', 'แนะนำสั่งซื้อ ชิ้น', 'ราคาซื้อ บาท', 'มูลค่าสั่งซื้อ บาท', 'สถานะ'];
   const rows = planningProducts.map(p => [
     `"${p.sku||''}"`, `"${p.supplier_sku||''}"`, `"${p.part_no||''}"`, `"${(p.name||'').replace(/"/g,'""')}"`, `"${p.category||''}"`,
     `"${p.inner_diameter && p.outer_diameter ? p.inner_diameter+'x'+p.outer_diameter+(p.width?'x'+p.width:'')+' '+(p.unit_dim||'mm') : ''}"`,
-    `"${p.material||''}"`, `"${p.seal_type||''}"`, `"${p.abcClass}"`, p.stock_qty||0, p.inTransit, p.sales30, p.sales90, p.sales180,
+    `"${p.material||''}"`, `"${p.seal_type||''}"`, `"${p.abcClass}"`, p.stock_qty||0, p.factory_stock||0, p.inTransit, p.sales30, p.sales90, p.sales180,
     p.daysOfStock, p.safetyStock, p.rop, p.leadTime, p.moq, p.suggestedQty, p.buyPrice, p.suggestedQty * p.buyPrice, `"${p.statusLabel}"`
   ]);
 
