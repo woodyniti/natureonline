@@ -22891,6 +22891,26 @@ function filterStockHistory() {
   }
 }
 
+async function openPOFromDocRef(poId, poNo) {
+  let targetId = poId && poId !== 'null' && poId !== 'undefined' ? String(poId).trim() : '';
+  if (!targetId && poNo && poNo !== '-') {
+    const cleanNo = String(poNo).trim();
+    const { data } = await sb.from('purchase_orders').select('id').eq('shop_id', currentShop.id).eq('po_no', cleanNo).maybeSingle();
+    if (data?.id) targetId = data.id;
+  }
+  if (!targetId) {
+    toast('ไม่พบข้อมูล PO ที่อ้างอิง', 'error');
+    return;
+  }
+  window._isNavigatingRefDoc = true;
+  try {
+    await viewPO(targetId);
+  } finally {
+    window._isNavigatingRefDoc = false;
+  }
+}
+window.openPOFromDocRef = openPOFromDocRef;
+
 function renderStockDocumentsTable(docs) {
   const cnt = document.getElementById('sh-count');
   if (cnt) cnt.textContent = `${docs.length} ใบรับเข้า`;
@@ -22936,7 +22956,7 @@ function renderStockDocumentsTable(docs) {
                 <div style="font-size:10px;color:var(--text3)">${d.items.length} รายการ · รวม ${fmt(d.total_qty)} ชิ้น</div>
               </td>
               <td>
-                ${d.po_no !== '-' ? `<span class="badge badge-blue" style="cursor:pointer" onclick="showPage('purchase')" title="ดูรายละเอียด PO">${escapeHTML(d.po_no)}</span>` : '<span style="color:var(--text3)">-</span>'}
+                ${d.po_no !== '-' ? `<span class="badge badge-blue" style="cursor:pointer" onclick="openPOFromDocRef('${escapeHTML(d.po_id||'')}','${escapeHTML(d.po_no||'')}')" title="คลิกดูรายละเอียด PO ${escapeHTML(d.po_no)}">📄 ${escapeHTML(d.po_no)} ↗</span>${miniCopyBtn(d.po_no,'เลขที่ PO')}` : '<span style="color:var(--text3)">-</span>'}
               </td>
               <td style="font-size:12px;color:var(--text2)">
                 ${d.supplier_name !== '-' ? escapeHTML(d.supplier_name) : '<span style="color:var(--text3)">-</span>'}
@@ -22975,7 +22995,7 @@ function renderStockDocumentsTable(docs) {
           <div>
             <button type="button" onclick="openGRDocumentDetail('${encodeURIComponent(d.gr_key).replace(/'/g,'%27')}')" style="border:0;background:none;color:var(--blue);font-weight:800;font-size:14px;padding:0;text-align:left;cursor:pointer">#${escapeHTML(d.doc_no)}</button>
             <div style="font-size:12px;color:var(--text)">Lot: ${escapeHTML(d.lot_name)}</div>
-            <div style="font-size:11px;color:var(--text3)">วันที่: ${escapeHTML(d.move_date)} · PO: ${escapeHTML(d.po_no)}</div>
+            <div style="font-size:11px;color:var(--text3)">วันที่: ${escapeHTML(d.move_date)} · PO: ${d.po_no !== '-' ? `<button type="button" onclick="openPOFromDocRef('${escapeHTML(d.po_id||'')}','${escapeHTML(d.po_no||'')}')" style="border:0;background:none;color:var(--blue);font-weight:700;padding:0;cursor:pointer;text-decoration:underline">${escapeHTML(d.po_no)}</button>${miniCopyBtn(d.po_no,'เลขที่ PO')}` : '-'}</div>
           </div>
           <div class="font-mono" style="font-size:15px;font-weight:700;color:var(--green)">
             +${fmt(d.total_qty)} ชิ้น
@@ -23041,7 +23061,7 @@ function openGRDocumentDetail(encodedKey) {
         <div>
           <div style="color:var(--text3)">PO อ้างอิง</div>
           <div style="font-weight:700;font-size:13px;color:var(--blue)">
-            ${doc.po_no !== '-' ? `📄 ${escapeHTML(doc.po_no)}` : '-'}
+            ${doc.po_no !== '-' ? `<button type="button" onclick="openPOFromDocRef('${escapeHTML(doc.po_id||'')}','${escapeHTML(doc.po_no||'')}')" style="border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:6px;padding:3px 9px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:4px" title="คลิกเพื่อเปิดดู PO ${escapeHTML(doc.po_no)}">📄 ${escapeHTML(doc.po_no)} ↗</button>${miniCopyBtn(doc.po_no,'เลขที่ PO')}` : '-'}
           </div>
         </div>
         <div>
@@ -29916,7 +29936,7 @@ async function loadGRPO() {
       const isGRDone = ['received','completed'].includes(po.status) && pending <= 0;
       return '<tr'+(isGRDone?' style="background:#f1f5f9;color:#475569"':'')+'>' +
         '<td>'+po.po_date+'</td>' +
-        '<td class="font-mono" style="font-size:12px;color:var(--text3)">'+(po.po_no||'-')+
+        '<td class="font-mono" style="font-size:12px;color:var(--text3)"><a href="javascript:void(0)" onclick="viewPO(&quot;'+po.id+'&quot;)" style="color:var(--blue);font-weight:700;text-decoration:underline" title="คลิกดูรายละเอียด PO">'+escapeHTML(po.po_no||'-')+'</a>'+miniCopyBtn(po.po_no,'เลขที่ PO')+
           (supRef ? '<div style="font-size:10.5px;color:var(--blue);font-weight:600">🏷️ '+escapeHTML(supRef)+'</div>' : '')+
         '</td>' +
         '<td style="font-weight:500">'+(po.supplier_name||'-')+'</td>' +
@@ -29924,14 +29944,16 @@ async function loadGRPO() {
         '<td class="text-right font-mono text-accent">'+fmt(totalReceived)+'</td>' +
         '<td class="text-right font-mono '+(pending>0?'text-red':'text-accent')+'">'+fmt(pending)+'</td>' +
         '<td>'+poBadge(po.status)+'</td>' +
-        '<td>' + (po.status === 'draft'
-          ? '<span style="color:var(--text3);font-size:12px">✏️ แบบร่าง (ยังไม่ส่งซื้อ)</span>'
-          : (po.status!=='received'&&po.status!=='cancelled'
-            ? '<button class="btn btn-primary btn-sm" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
-            : (po.status==='received'&&pending>0
-              ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span><button class="btn btn-warning btn-sm" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)" title="เปิดใบสั่งซื้อนี้เพื่อรับสินค้าที่ค้างอีก '+fmt(pending)+' ชิ้น">🔄 เปิดรับเพิ่ม ('+fmt(pending)+')</button></div>'
-              : '<span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span>'))) +
-        '</td></tr>';
+        '<td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn btn-secondary btn-sm" onclick="viewPO(&quot;'+po.id+'&quot;)" title="เปิดดูรายละเอียด PO">👁️ ดู PO</button>' +
+          (po.status === 'draft'
+            ? '<span style="color:var(--text3);font-size:12px">✏️ แบบร่าง</span>'
+            : (po.status!=='received'&&po.status!=='cancelled'
+              ? '<button class="btn btn-primary btn-sm" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
+              : (po.status==='received'&&pending>0
+                ? '<span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span><button class="btn btn-warning btn-sm" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)" title="เปิดใบสั่งซื้อนี้เพื่อรับสินค้าที่ค้างอีก '+fmt(pending)+' ชิ้น">🔄 เปิดรับเพิ่ม ('+fmt(pending)+')</button>'
+                : '<span style="color:var(--accent);font-size:12px">✓ ปิดรับแล้ว</span>'))) +
+        '</div></td></tr>';
     }).join('') +
     '</tbody></table></div>' +
 
@@ -29947,7 +29969,7 @@ async function loadGRPO() {
         '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px">' +
           '<div>' +
             '<div style="font-weight:600">'+(po.supplier_name||'-')+'</div>' +
-            '<div style="font-size:11px;color:var(--text3)">'+po.po_date+' · '+(po.po_no||'-')+(getPOSupplierRef(po) ? ' · <span style="color:var(--blue);font-weight:600">Ref: '+escapeHTML(getPOSupplierRef(po))+'</span>' : '')+'</div>' +
+            '<div style="font-size:11px;color:var(--text3)">'+po.po_date+' · <a href="javascript:void(0)" onclick="viewPO(&quot;'+po.id+'&quot;)" style="color:var(--blue);font-weight:700;text-decoration:underline">'+escapeHTML(po.po_no||'-')+'</a>'+miniCopyBtn(po.po_no,'เลขที่ PO')+(getPOSupplierRef(po) ? ' · <span style="color:var(--blue);font-weight:600">Ref: '+escapeHTML(getPOSupplierRef(po))+'</span>' : '')+'</div>' +
           '</div>' +
           poBadge(po.status) +
         '</div>' +
@@ -29956,13 +29978,16 @@ async function loadGRPO() {
           '<div><div style="font-size:11px;color:var(--text3)">รับแล้ว</div><div class="font-mono text-accent">'+fmt(totalReceived)+'</div></div>' +
           '<div><div style="font-size:11px;color:var(--text3)">คงเหลือ</div><div class="font-mono '+(pending>0?'text-red':'text-accent')+'">'+fmt(pending)+'</div></div>' +
         '</div>' +
-        (po.status === 'draft'
-          ? '<div style="text-align:center;color:var(--text3);font-size:12px;padding:6px;background:var(--bg3);border-radius:6px">✏️ แบบร่าง (ยังไม่ส่งซื้อ)</div>'
-          : (po.status!=='received'&&po.status!=='cancelled'
-            ? '<button class="btn btn-primary" style="width:100%" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
-            : (po.status==='received'&&pending>0
-              ? '<button class="btn btn-warning" style="width:100%;font-weight:700" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)">🔄 เปิดรับสินค้าที่เหลือ ('+fmt(pending)+' ชิ้น)</button>'
-              : '<div style="text-align:center;color:var(--accent);font-size:13px">✓ ปิดรับแล้ว</div>'))) +
+        '<div style="display:flex;gap:6px;align-items:center">' +
+          '<button class="btn btn-secondary" style="white-space:nowrap" onclick="viewPO(&quot;'+po.id+'&quot;)">👁️ ดู PO</button>' +
+          (po.status === 'draft'
+            ? '<div style="flex:1;text-align:center;color:var(--text3);font-size:12px;padding:6px;background:var(--bg3);border-radius:6px">✏️ แบบร่าง</div>'
+            : (po.status!=='received'&&po.status!=='cancelled'
+              ? '<button class="btn btn-primary" style="flex:1" onclick="openGR(&quot;'+po.id+'&quot;)">📦 รับสินค้า</button>'
+              : (po.status==='received'&&pending>0
+                ? '<button class="btn btn-warning" style="flex:1;font-weight:700" onclick="reopenAndReceivePO(&quot;'+po.id+'&quot;,'+pending+',&quot;grpo&quot;)">🔄 เปิดรับสินค้าที่เหลือ ('+fmt(pending)+' ชิ้น)</button>'
+                : '<div style="flex:1;text-align:center;color:var(--accent);font-size:13px">✓ ปิดรับแล้ว</div>'))) +
+        '</div>' +
       '</div>';
     }).join('') +
     '</div>';
