@@ -34022,8 +34022,12 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
         ? `<span onclick="event.stopPropagation();viewProductInventoryPosting('${item.product_id}')" title="คลิกดูประวัติสต๊อก Inventory Movement" style="cursor:pointer;font-weight:600;color:var(--text);text-decoration:underline dotted #94a3b8">${escapeHTML(item.product_name || p?.name || '-')}</span>`
         : `<span>${escapeHTML(item.product_name || '-')}</span>`;
 
+      const fStock = p ? Number(p.factory_stock || 0) : null;
       const stockBadge = inStock !== null
-        ? ` <span onclick="event.stopPropagation();viewProductInventoryPosting('${item.product_id}')" title="สต๊อกคงเหลือจริงในร้านปัจจุบัน: ${fmt(inStock)} ชิ้น" style="cursor:pointer;font-size:9.5px;padding:1px 5px;border-radius:4px;background:${inStock>0?'#dcfce7':'#fee2e2'};color:${inStock>0?'#15803d':'#b91c1c'};border:1px solid ${inStock>0?'#86efac':'#fca5a5'};font-weight:700;white-space:nowrap">📦 คลัง ${fmt(inStock)}</span>`
+        ? ` <span onclick="event.stopPropagation();viewProductInventoryPosting('${item.product_id}')" title="สต๊อกคงเหลือจริงในร้านปัจจุบัน: ${fmt(inStock)} ชิ้น" style="cursor:pointer;font-size:9.5px;padding:1px 5px;border-radius:4px;background:${inStock>0?'#dcfce7':'#fee2e2'};color:${inStock>0?'#15803d':'#b91c1c'};border:1px solid ${inStock>0?'#86efac':'#fca5a5'};font-weight:700;white-space:nowrap">📦 ร้าน ${fmt(inStock)}</span>`
+        : '';
+      const fStockBadge = fStock !== null
+        ? ` <span title="สต๊อกคงเหลือที่โรงงาน (ECOSEAL): ${fmt(fStock)} ชิ้น" style="font-size:9.5px;padding:1px 5px;border-radius:4px;background:${fStock>0?'#fef3c7':'#f8fafc'};color:${fStock>0?'#92400e':'#94a3b8'};border:1px solid ${fStock>0?'#fde68a':'#e2e8f0'};font-weight:700;white-space:nowrap">🏭 รง. ${fmt(fStock)}</span>`
         : '';
 
       const noteHtml = item.internal_note
@@ -34037,7 +34041,7 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
         '<td class="font-mono" style="font-size:12px;color:var(--accent);font-weight:700">' + (item.po.po_no || '-') + '<div style="margin-top:2px">' + poBadge(item.po.status) + '</div></td>' +
         '<td style="font-size:12px;font-weight:500">' + escapeHTML(item.po.supplier_name || '-') + '</td>' +
         '<td class="font-mono" style="font-size:11.5px;color:var(--text2)">' + escapeHTML(sku) + (partNo ? ' ' + partNo : '') + '</td>' +
-        '<td style="font-size:12.5px;max-width:280px">' + prodNameHtml + stockBadge + '</td>' +
+        '<td style="font-size:12.5px;max-width:280px">' + prodNameHtml + stockBadge + fStockBadge + '</td>' +
         '<td class="text-right font-mono" style="font-weight:700">' + fmt(item.ordered) + '</td>' +
         '<td class="text-right font-mono" style="color:#15803d">' + fmt(item.received) + '</td>' +
         '<td class="text-right font-mono">' + pendingBadge + '</td>' +
@@ -34053,6 +34057,14 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
     allItems.map((item, idx) => {
       const p = item.product;
       const sku = item.sku || p?.sku || p?.supplier_sku || '';
+      const inStockM = p ? Number(p.stock_inhouse !== undefined && p.stock_inhouse !== null ? p.stock_inhouse : (p.stock_qty || 0)) : null;
+      const fStockM = p ? Number(p.factory_stock || 0) : null;
+      const stockBadgesM = (inStockM !== null || fStockM !== null)
+        ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">` +
+          (inStockM !== null ? `<span style="font-size:10px;padding:1px 5px;border-radius:4px;background:${inStockM>0?'#dcfce7':'#fee2e2'};color:${inStockM>0?'#15803d':'#b91c1c'};border:1px solid ${inStockM>0?'#86efac':'#fca5a5'};font-weight:700">📦 ร้าน ${fmt(inStockM)}</span>` : '') +
+          (fStockM !== null ? `<span style="font-size:10px;padding:1px 5px;border-radius:4px;background:${fStockM>0?'#fef3c7':'#f8fafc'};color:${fStockM>0?'#92400e':'#94a3b8'};border:1px solid ${fStockM>0?'#fde68a':'#e2e8f0'};font-weight:700">🏭 รง. ${fmt(fStockM)}</span>` : '') +
+          `</div>`
+        : '';
       const isItemCompletedM = ['received', 'completed'].includes(item.po.status) || (item.po.status !== 'cancelled' && item.ordered > 0 && item.received >= item.ordered);
       return '<div class="order-card" onclick="viewPO(&quot;' + item.po.id + '&quot;)" style="cursor:pointer;padding:10px;margin-bottom:8px' + (isItemCompletedM ? ';background:#f1f5f9;border-color:#cbd5e1' : '') + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px">' +
@@ -34060,6 +34072,7 @@ function renderPOItemsTable(rows, lastReceiptByPO) {
             '<span style="font-size:11px;color:var(--text3);font-family:var(--mono);font-weight:700;margin-right:4px">#' + (idx + 1) + '</span>' +
             '<b style="font-size:13px;color:var(--text)">' + escapeHTML(item.product_name || p?.name || '-') + '</b>' +
             (sku ? `<div style="font-size:11px;color:var(--accent);font-family:var(--mono);margin-top:1px">[${escapeHTML(sku)}]</div>` : '') +
+            stockBadgesM +
           '</div>' +
           '<div>' +
             (item.po.status === 'cancelled'
@@ -36474,8 +36487,12 @@ function renderPOItems() {
     if (it.product_id && it.product_id !== '__custom__') {
       const stockBadge = stockVal !== null
         ? (stockVal > 0 
-            ? `<span style="background:#dcfce7;color:#15803d;font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid #86efac;display:inline-flex;align-items:center;gap:4px">📦 คงเหลือ: <b>${fmt(stockVal)}</b> ชิ้น</span>` 
-            : `<span style="background:#fee2e2;color:#b91c1c;font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid #fca5a5;display:inline-flex;align-items:center;gap:4px">⚠️ สต๊อกหมด (0)</span>`)
+            ? `<span style="background:#dcfce7;color:#15803d;font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid #86efac;display:inline-flex;align-items:center;gap:4px">📦 ร้าน: <b>${fmt(stockVal)}</b> ชิ้น</span>` 
+            : `<span style="background:#fee2e2;color:#b91c1c;font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid #fca5a5;display:inline-flex;align-items:center;gap:4px">⚠️ ร้าน: 0</span>`)
+        : '';
+      const fStockValM = selectedProduct?.factory_stock !== undefined && selectedProduct?.factory_stock !== null ? Number(selectedProduct.factory_stock || 0) : null;
+      const fStockBadgeM = fStockValM !== null
+        ? `<span style="background:${fStockValM>0?'#fef3c7':'#f8fafc'};color:${fStockValM>0?'#92400e':'#94a3b8'};font-weight:700;padding:2px 8px;border-radius:12px;border:1px solid ${fStockValM>0?'#fde68a':'#e2e8f0'};display:inline-flex;align-items:center;gap:4px">🏭 รง.: <b>${fmt(fStockValM)}</b></span>`
         : '';
       
       const buyTHB = Number(selectedProduct?.purchase_price !== undefined && selectedProduct?.purchase_price !== null && selectedProduct?.purchase_price !== '' ? selectedProduct?.purchase_price : (selectedProduct?.buy_price !== undefined && selectedProduct?.buy_price !== null ? selectedProduct?.buy_price : (selectedProduct?.cost_price || 0)));
@@ -36496,6 +36513,7 @@ function renderPOItems() {
       statusHelp.innerHTML = `
         <span style="color:#10b981;font-weight:600">✓ เชื่อมโยงคลัง</span> 
         ${stockBadge}
+        ${fStockBadgeM}
         ${buyBadge}
         ${avgCost ? `<span style="background:#eff6ff;color:#1e40af;padding:2px 8px;border-radius:12px;border:1px solid #bfdbfe;font-size:11px">ทุนเฉลี่ย: ฿${avgCost.toFixed(3)}</span>` : ''}
         ${getProductSupplierTHB(selectedProduct) ? `<span style="background:#eff6ff;color:#1d4ed8;padding:2px 8px;border-radius:12px;border:1px solid #bfdbfe;font-size:11px">🇹🇭 Sup (THB): <b>${escapeHTML(getProductSupplierTHB(selectedProduct))}</b></span>` : ''}
@@ -37504,8 +37522,17 @@ async function viewPO(poId) {
 
             const itemCodeBadgeInCol2 = supTHB ? `<span class="badge font-mono" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;font-size:11px;font-weight:800;padding:1px 6px;border-radius:4px" title="Supplier Item Code">🏷️ ${escapeHTML(supTHB)}</span>` : '';
             const storeSku = (product.sku && product.sku !== displayName) ? '<div style="font-size:10.5px;color:var(--text3);margin-top:2px">ชื่อคลัง: '+escapeHTML(product.sku)+'</div>' : '';
+            const stockProd = (product && product.id) ? product : (it.product_id && allProducts ? allProducts.find(p => p.id === it.product_id) : null);
+            const poViewShopStock = stockProd ? Number(stockProd.stock_inhouse !== undefined && stockProd.stock_inhouse !== null ? stockProd.stock_inhouse : (stockProd.stock_qty || 0)) : null;
+            const poViewFacStock = (stockProd && stockProd.factory_stock !== undefined && stockProd.factory_stock !== null) ? Number(stockProd.factory_stock || 0) : null;
+            const poViewStockBadges = (poViewShopStock !== null || poViewFacStock !== null)
+              ? '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">' +
+                (poViewShopStock !== null ? `<span onclick="event.stopPropagation();viewProductInventoryPosting('${stockProd.id}')" style="cursor:pointer;font-size:10.5px;padding:1px 6px;border-radius:4px;background:${poViewShopStock>0?'#dcfce7':'#fee2e2'};color:${poViewShopStock>0?'#15803d':'#b91c1c'};border:1px solid ${poViewShopStock>0?'#86efac':'#fca5a5'};font-weight:700" title="สต๊อกคงเหลือร้าน (คลิกดูประวัติ)">📦 ร้าน ${fmt(poViewShopStock)}</span>` : '') +
+                (poViewFacStock !== null ? `<span style="font-size:10.5px;padding:1px 6px;border-radius:4px;background:${poViewFacStock>0?'#fef3c7':'#f8fafc'};color:${poViewFacStock>0?'#92400e':'#94a3b8'};border:1px solid ${poViewFacStock>0?'#fde68a':'#e2e8f0'};font-weight:700" title="สต๊อกคงเหลือโรงงาน (ECOSEAL)">🏭 รง. ${fmt(poViewFacStock)}</span>` : '') +
+                '</div>'
+              : '';
             return '<tr style="'+rowStyle+'">'+
-              '<td style="text-align:center">'+(i+1)+dupBadge+'</td><td><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><span style="font-weight:700;font-size:12.5px;color:#0f172a">'+escapeHTML(displayName)+'</span>'+itemCodeBadgeInCol2+poCopyButton(displayName,'Item')+'</div>'+storeSku+soBadgeHTML+internalNoteHtml+'</td>'+
+              '<td style="text-align:center">'+(i+1)+dupBadge+'</td><td><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><span style="font-weight:700;font-size:12.5px;color:#0f172a">'+escapeHTML(displayName)+'</span>'+itemCodeBadgeInCol2+poCopyButton(displayName,'Item')+'</div>'+storeSku+poViewStockBadges+soBadgeHTML+internalNoteHtml+'</td>'+
               '<td>'+supCell+'</td>'+
               '<td style="text-align:right">'+fmt(it.qty_ordered)+'</td>'+
               '<td style="text-align:right;color:var(--accent)">'+fmt(receivedQty)+(overQty>0?'<div style="font-size:10px;color:var(--amber)">รับเกิน +'+fmt(overQty)+'</div>':'')+'</td>'+
