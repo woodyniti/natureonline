@@ -18449,17 +18449,19 @@ async function loadProducts() {
   const activePOs = poRes?.data || [];
   const activeOrders = ordersRes?.data || [];
   const pendingPOItems = [];
+  const draftPOItems = [];
   const pendingSOItems = [];
   const cleanItemName = (name) => String(name || '').replace(/\[SO:[^\]]*\]/gi, '').trim().toLowerCase();
 
   activePOs.forEach(po => {
+    const isDraftPO = po.status === 'draft';
     (po.purchase_order_items || []).forEach(poi => {
       const pOrdered = Number(poi.qty_ordered !== undefined && poi.qty_ordered !== null ? poi.qty_ordered : 0);
       const pRecv = Number(poi.qty_received || 0);
-      const pending = Math.max(0, pOrdered - pRecv);
+      const pending = isDraftPO ? pOrdered : Math.max(0, pOrdered - pRecv);
       if (pending > 0) {
         const cName = cleanItemName(poi.product_name);
-        pendingPOItems.push({
+        const entry = {
           product_id: poi.product_id ? String(poi.product_id) : null,
           product_name: poi.product_name || '',
           clean_name: cName,
@@ -18468,7 +18470,9 @@ async function loadProducts() {
           pending: pending,
           po_id: po.id,
           po_no: po.po_no
-        });
+        };
+        if (isDraftPO) draftPOItems.push(entry);
+        else pendingPOItems.push(entry);
       }
     });
   });
@@ -18497,29 +18501,36 @@ async function loadProducts() {
     const pNormName = pCleanName.replace(/[-*xX×/\s.]+/g, 'x');
     const pSku = String(p.sku || p.supplier_sku || '').trim().toLowerCase();
 
-    // 1. Strict Match PO
-    let pPendingPO = 0;
-    const poDocMap = new Map();
-    pendingPOItems.forEach(poi => {
-      let isMatch = false;
-      if (poi.product_id) {
-        if (poi.product_id === pId) isMatch = true;
-      } else if (poi.clean_name) {
-        if (poi.clean_name === pCleanName) isMatch = true;
-        else if (pSku && (poi.clean_name === pSku || poi.sku === pSku)) isMatch = true;
-        else if (poi.norm_name === pNormName) isMatch = true;
-      }
-      if (isMatch) {
-        pPendingPO += poi.pending;
-        const docKey = poi.po_no || poi.po_id || 'PO';
-        if (!poDocMap.has(docKey)) {
-          poDocMap.set(docKey, { po_id: poi.po_id, po_no: poi.po_no || 'PO', qty: 0 });
+    // 1. Strict Match PO (สั่งซื้อแล้วรอรับเข้า) & Draft PO
+    const matchPOGroup = (sourceItems) => {
+      let total = 0;
+      const docMap = new Map();
+      sourceItems.forEach(poi => {
+        let isMatch = false;
+        if (poi.product_id) {
+          if (poi.product_id === pId) isMatch = true;
+        } else if (poi.clean_name) {
+          if (poi.clean_name === pCleanName) isMatch = true;
+          else if (pSku && (poi.clean_name === pSku || poi.sku === pSku)) isMatch = true;
+          else if (poi.norm_name === pNormName) isMatch = true;
         }
-        poDocMap.get(docKey).qty += poi.pending;
-      }
-    });
-    p.pending_po = pPendingPO;
-    p.pending_po_docs = [...poDocMap.values()];
+        if (isMatch) {
+          total += poi.pending;
+          const docKey = poi.po_no || poi.po_id || 'PO';
+          if (!docMap.has(docKey)) {
+            docMap.set(docKey, { po_id: poi.po_id, po_no: poi.po_no || 'PO', qty: 0 });
+          }
+          docMap.get(docKey).qty += poi.pending;
+        }
+      });
+      return { total, docs: [...docMap.values()] };
+    };
+    const pendingRes = matchPOGroup(pendingPOItems);
+    const draftRes = matchPOGroup(draftPOItems);
+    p.pending_po = pendingRes.total;
+    p.pending_po_docs = pendingRes.docs;
+    p.draft_po = draftRes.total;
+    p.draft_po_docs = draftRes.docs;
 
     // 2. Strict Match SO (รอส่ง)
     let pPendingSO = 0;
@@ -18966,14 +18977,26 @@ function renderProductTable(prods, requestedPage = 1) {
       const lowSt    = totalQty > 0 && totalQty < 5;
       const pendingPO = Number(p.pending_po || 0);
       const pendingPODocs = Array.isArray(p.pending_po_docs) ? p.pending_po_docs : [];
+      const draftPO = Number(p.draft_po || 0);
+      const draftPODocs = Array.isArray(p.draft_po_docs) ? p.draft_po_docs : [];
       const pendingSO = Number(p.pending_so || 0);
       const rowNum = offset + idx + 1;
 
-      const pendingPOBadge = pendingPO > 0
-        ? '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">' +
-            '<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border:1px solid #fde68a;border-radius:6px" onclick="viewProductInventoryPosting(&quot;'+p.id+'&quot;)" title="มี PO รอรับเข้า '+fmt(pendingPO)+' ชิ้น ('+pendingPODocs.length+' ใบ)">+'+fmt(pendingPO)+' ⏳'+(pendingPODocs.length?' <small>('+pendingPODocs.length+' ใบ)</small>':'')+'</span>' +
-            pendingPODocs.map(d => '<span onclick="event.stopPropagation();showPage(&quot;purchase&quot;);setTimeout(()=>viewPO(&quot;'+escapeHTML(d.po_id||'')+'&quot;),250)" title="คลิกเปิดดูใบสั่งซื้อ '+escapeHTML(d.po_no)+'" style="cursor:pointer;font-size:10px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;white-space:nowrap">📄 '+escapeHTML(d.po_no)+' ('+fmt(d.qty)+')</span>').join('') +
-          '</div>'
+      const pendingPOInner = [];
+      if (pendingPO > 0) {
+        pendingPOInner.push(
+          '<span class="badge" style="background:#fef3c7;color:#b45309;font-weight:700;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border:1px solid #fde68a;border-radius:6px" onclick="viewProductInventoryPosting(&quot;'+p.id+'&quot;)" title="มี PO รอรับเข้า '+fmt(pendingPO)+' ชิ้น ('+pendingPODocs.length+' ใบ)">+'+fmt(pendingPO)+' ⏳'+(pendingPODocs.length?' <small>('+pendingPODocs.length+' ใบ)</small>':'')+'</span>' +
+          pendingPODocs.map(d => '<span onclick="event.stopPropagation();showPage(&quot;purchase&quot;);setTimeout(()=>viewPO(&quot;'+escapeHTML(d.po_id||'')+'&quot;),250)" title="คลิกเปิดดูใบสั่งซื้อ '+escapeHTML(d.po_no)+'" style="cursor:pointer;font-size:10px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;white-space:nowrap">📄 '+escapeHTML(d.po_no)+' ('+fmt(d.qty)+')</span>').join('')
+        );
+      }
+      if (draftPO > 0) {
+        pendingPOInner.push(
+          '<span class="badge" style="background:#f5f3ff;color:#6d28d9;font-weight:700;font-size:11px;display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border:1px solid #ddd6fe;border-radius:6px" title="อยู่ใน Draft PO '+fmt(draftPO)+' ชิ้น ('+draftPODocs.length+' ใบ)">📝 Draft +'+fmt(draftPO)+(draftPODocs.length?' <small>('+draftPODocs.length+' ใบ)</small>':'')+'</span>' +
+          draftPODocs.map(d => '<span onclick="event.stopPropagation();showPage(&quot;purchase&quot;);setTimeout(()=>viewPO(&quot;'+escapeHTML(d.po_id||'')+'&quot;),250)" title="คลิกเปิดดู Draft PO '+escapeHTML(d.po_no)+'" style="cursor:pointer;font-size:10px;font-weight:700;color:#6d28d9;background:#faf5ff;border:1px solid #d8b4fe;border-radius:4px;padding:1px 5px;white-space:nowrap">📝 '+escapeHTML(d.po_no)+' ('+fmt(d.qty)+')</span>').join('')
+        );
+      }
+      const pendingPOBadge = pendingPOInner.length
+        ? '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">' + pendingPOInner.join('') + '</div>'
         : '<span style="color:var(--text3);font-size:12px">-</span>';
 
       const pendingSOBadge = pendingSO > 0
@@ -19147,6 +19170,7 @@ function renderProductTable(prods, requestedPage = 1) {
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">รอเข้า PO</div>
           <div class="font-mono" style="font-size:13px;font-weight:700;color:${pendingPO>0?'#d97706':'var(--text3)'}">${pendingPO>0?'+'+fmt(pendingPO):'-'}</div>
           ${(Array.isArray(p.pending_po_docs) && p.pending_po_docs.length) ? `<div style="font-size:9px;color:#92400e;font-weight:700">(${p.pending_po_docs.length} ใบ)</div>` : ''}
+          ${Number(p.draft_po||0)>0 ? `<div style="font-size:9.5px;color:#6d28d9;font-weight:700;margin-top:2px">📝 Draft +${fmt(p.draft_po)}</div>` : ''}
         </div>
         <div style="background:var(--bg4);border-radius:7px;padding:6px;text-align:center;cursor:pointer" onclick="viewProductInventoryPosting('${p.id}')" title="คลิกเพื่อดู SO รอจัดส่ง">
           <div style="font-size:10px;color:var(--text3);margin-bottom:2px">รอส่ง SO</div>
@@ -19154,6 +19178,7 @@ function renderProductTable(prods, requestedPage = 1) {
         </div>
       </div>
       ${(Array.isArray(p.pending_po_docs) && p.pending_po_docs.length) ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span style="font-size:10.5px;color:#92400e;font-weight:700">⏳ รอรับเข้าจาก PO:</span>${p.pending_po_docs.map(d => `<span onclick="event.stopPropagation();showPage('purchase');setTimeout(()=>viewPO('${escapeHTML(d.po_id||'')}'),250)" style="cursor:pointer;font-size:10.5px;font-weight:700;color:#0369a1;background:#eff6ff;border:1px solid #bfdbfe;border-radius:4px;padding:1px 6px">📄 ${escapeHTML(d.po_no)} (${fmt(d.qty)} ชิ้น)</span>`).join('')}</div>` : ''}
+      ${(Array.isArray(p.draft_po_docs) && p.draft_po_docs.length) ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center"><span style="font-size:10.5px;color:#6d28d9;font-weight:700">📝 Draft PO:</span>${p.draft_po_docs.map(d => `<span onclick="event.stopPropagation();showPage('purchase');setTimeout(()=>viewPO('${escapeHTML(d.po_id||'')}'),250)" style="cursor:pointer;font-size:10.5px;font-weight:700;color:#6d28d9;background:#faf5ff;border:1px solid #d8b4fe;border-radius:4px;padding:1px 6px">📝 ${escapeHTML(d.po_no)} (${fmt(d.qty)} ชิ้น)</span>`).join('')}</div>` : ''}
     </div>`;
   }).join('');
 }
