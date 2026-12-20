@@ -8995,6 +8995,60 @@ function toggleOrdPendingOnly() {
   document.getElementById('ord-table')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
+window._allTimeProdStatsCache = null;
+async function ensureOrderAllTimeProductStats(force = false) {
+  const now = Date.now();
+  if (!force && window._allTimeProdStatsCache && window._allTimeProdStatsCache.shopId === currentShop?.id && (now - window._allTimeProdStatsCache.ts) < 60000) {
+    return window._allTimeProdStatsCache.data;
+  }
+  const byId = {};
+  const byName = {};
+  try {
+    let fromIdx = 0;
+    const pageSize = 1000;
+    while (true) {
+      const { data, error } = await sb.from('orders')
+        .select('id,shipping_status,doc_status,channel,note,order_items(product_id,product_name,qty)')
+        .eq('shop_id', currentShop.id)
+        .range(fromIdx, fromIdx + pageSize - 1);
+      if (error) throw error;
+      const batch = data || [];
+      batch.forEach(o => {
+        if (isOrderCancelled(o)) return;
+        (o.order_items || []).forEach(it => {
+          const qty = Number(it.qty || 0);
+          if (it.product_id) {
+            if (!byId[it.product_id]) byId[it.product_id] = { orderIds: new Set(), totalQty: 0 };
+            byId[it.product_id].orderIds.add(o.id);
+            byId[it.product_id].totalQty += qty;
+          }
+          const cleanN = String(it.product_name || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+          if (cleanN) {
+            if (!byName[cleanN]) byName[cleanN] = { orderIds: new Set(), totalQty: 0 };
+            byName[cleanN].orderIds.add(o.id);
+            byName[cleanN].totalQty += qty;
+          }
+        });
+      });
+      if (batch.length < pageSize) break;
+      fromIdx += pageSize;
+    }
+    const finalize = (map) => {
+      const out = {};
+      Object.keys(map).forEach(k => {
+        out[k] = { orderCount: map[k].orderIds.size, totalQty: map[k].totalQty };
+      });
+      return out;
+    };
+    const result = { byId: finalize(byId), byName: finalize(byName) };
+    window._allTimeProdStatsCache = { shopId: currentShop.id, ts: now, data: result };
+    return result;
+  } catch (err) {
+    console.warn('ensureOrderAllTimeProductStats error:', err);
+    return { byId: {}, byName: {} };
+  }
+}
+
 async function loadOrders() {
   const from = document.getElementById('ord-from')?.value || '';
   const to   = document.getElementById('ord-to')?.value   || '';
@@ -9017,7 +9071,7 @@ async function loadOrders() {
   const pendingOrderQuery = _ordPendingOnly
     ? fetchPendingOrdersAcrossMonths('*,order_items(*)').then(data => ({data,error:null})).catch(error => ({data:null,error}))
     : q;
-  const [ordRes, empRes, _shopee, arRes, poRes, prodRes, _lazada, _custs] = await Promise.all([
+  const [ordRes, empRes, _shopee, arRes, poRes, prodRes, _lazada, _custs, allTimeProdStats] = await Promise.all([
     pendingOrderQuery,
     sb.from('employees').select('id,name').eq('shop_id', currentShop.id).eq('active',true),
     Promise.all([ensureShopeeFeeData(), ensureShopeeOrderReconciliation()]),
@@ -9025,7 +9079,8 @@ async function loadOrders() {
     sb.from('purchase_orders').select('id,po_no,status,supplier_name,note,purchase_order_items(id,product_id,product_name,qty_ordered,qty_received)').eq('shop_id', currentShop.id).neq('status','cancelled'),
     fetchAllProductsChunked(),
     ensureLazadaSummary(),
-    ensureCustomersLoaded()
+    ensureCustomersLoaded(),
+    ensureOrderAllTimeProductStats()
   ]);
 
   if (ordRes.error) {
@@ -9427,7 +9482,16 @@ async function loadOrders() {
               }).replace(/"/g, '&quot;');
               quickAddBtn = ` <span class="badge" onclick="event.stopPropagation();openQuickProductFromOrderItem(this)" data-item="${itemPayload}" style="cursor:pointer;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:4px;display:inline-flex;align-items:center;gap:3px;transition:all 0.15s;vertical-align:middle" title="สินค้านี้ยังไม่ได้อยู่ในฐานข้อมูลสินค้า (คลิกเพื่อสร้างเข้าคลังและเชื่อมโยงกับออเดอร์นี้)" onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">➕ เพิ่มเข้าฐานข้อมูล</span>`;
             }
-            return `<div style="margin-bottom:3px;line-height:1.4">${qtyTxt}${nameHtml}${skuTxt}${partNoTxt}${stockHtml}${factoryStockHtml}${quickAddBtn}${poTag}${backorderTag}</div>`;
+            const itemStat = (p?.id ? allTimeProdStats.byId[p.id] : null)
+              || (it.product_id ? allTimeProdStats.byId[it.product_id] : null)
+              || (cleanItemName ? allTimeProdStats.byName[cleanItemName] : null);
+            const repeatStatHtml = itemStat
+              ? (itemStat.orderCount >= 2
+                  ? ` <span style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap" title="สั่งซื้อซ้ำตลอดเวลา ${itemStat.orderCount} ออเดอร์ · ขายรวม ${fmt(itemStat.totalQty)} ชิ้น">🔁 ซ้ำ ${itemStat.orderCount} ครั้ง · ขายรวม ${fmt(itemStat.totalQty)}</span>`
+                  : ` <span style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;font-size:9.5px;padding:1px 5px;border-radius:4px;white-space:nowrap" title="ขายตลอดเวลา ${itemStat.orderCount} ออเดอร์ · รวม ${fmt(itemStat.totalQty)} ชิ้น">📊 ขายรวม ${fmt(itemStat.totalQty)} (1 ครั้ง)</span>`)
+              : '';
+            const addDraftPOBtn = ` <button type="button" onclick="event.stopPropagation();openAddOrderItemToDraftPOModal('${o.id}','${it.id||''}','${encodeURIComponent(it.product_name||p?.name||'')}','${p?.id||it.product_id||''}',${Number(it.qty||1)})" style="cursor:pointer;background:#fffbeb;color:#92400e;border:1px solid #fcd34d;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap" title="เพิ่มสินค้านี้เข้า PO Draft (ระบุจำนวนได้)">🛒 +PO Draft</button>`;
+            return `<div style="margin-bottom:3px;line-height:1.4">${qtyTxt}${nameHtml}${skuTxt}${partNoTxt}${stockHtml}${factoryStockHtml}${repeatStatHtml}${quickAddBtn}${poTag}${backorderTag}${addDraftPOBtn}</div>`;
           });
           const products = renderCollapsibleOrderProductsHTML(prodItemHtmlList, o.id, 'dt');
 
@@ -9664,7 +9728,16 @@ async function loadOrders() {
             }).replace(/"/g, '&quot;');
             quickAddBtn = ` <span class="badge" onclick="event.stopPropagation();openQuickProductFromOrderItem(this)" data-item="${itemPayload}" style="cursor:pointer;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:4px;display:inline-flex;align-items:center;gap:3px;vertical-align:middle" title="สินค้านี้ยังไม่ได้อยู่ในฐานข้อมูลสินค้า (คลิกเพื่อสร้างเข้าคลังและเชื่อมโยงกับออเดอร์นี้)">➕ เพิ่มเข้าฐานข้อมูล</span>`;
           }
-          return `<div style="margin-bottom:3px">${qtyTxt}${nameHtml}${skuTxt}${partNoTxt}${stockHtml}${factoryStockHtml}${quickAddBtn}${poTag}${backorderTag}</div>`;
+          const itemStatM = (p?.id ? allTimeProdStats.byId[p.id] : null)
+            || (it.product_id ? allTimeProdStats.byId[it.product_id] : null)
+            || (cleanItemName ? allTimeProdStats.byName[cleanItemName] : null);
+          const repeatStatHtmlM = itemStatM
+            ? (itemStatM.orderCount >= 2
+                ? ` <span style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap">🔁 ซ้ำ ${itemStatM.orderCount} ครั้ง · ขายรวม ${fmt(itemStatM.totalQty)}</span>`
+                : ` <span style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;font-size:9.5px;padding:1px 5px;border-radius:4px;white-space:nowrap">📊 ขายรวม ${fmt(itemStatM.totalQty)} (1 ครั้ง)</span>`)
+            : '';
+          const addDraftPOBtnM = ` <button type="button" onclick="event.stopPropagation();openAddOrderItemToDraftPOModal('${o.id}','${it.id||''}','${encodeURIComponent(it.product_name||p?.name||'')}','${p?.id||it.product_id||''}',${Number(it.qty||1)})" style="cursor:pointer;background:#fffbeb;color:#92400e;border:1px solid #fcd34d;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap">🛒 +PO Draft</button>`;
+          return `<div style="margin-bottom:3px">${qtyTxt}${nameHtml}${skuTxt}${partNoTxt}${stockHtml}${factoryStockHtml}${repeatStatHtmlM}${quickAddBtn}${poTag}${backorderTag}${addDraftPOBtnM}</div>`;
         });
         const prodHtml = renderCollapsibleOrderProductsHTML(prodItemHtmlList, o.id, 'mb');
         return `<div style="font-size:11px;color:var(--text3);margin-bottom:8px;line-height:1.4">🛍 ${prodHtml}</div>` +
@@ -9712,6 +9785,190 @@ async function loadOrders() {
   window.allOrders = rows;
   if (typeof updateTodayOrderCountBadge === 'function') updateTodayOrderCountBadge();
 }
+
+let _draftPOAddCtx = null;
+async function openAddOrderItemToDraftPOModal(orderId, orderItemId, encodedName, productId, defaultQty) {
+  const order = (window._lastLoadedOrders || []).find(o => o.id === orderId);
+  const rawName = decodeURIComponent(encodedName || '');
+  const cleanN = rawName.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const prod = (productId ? (allProducts || []).find(p => p.id === productId) : null)
+    || (allProducts || []).find(p => p.name && p.name.trim().toLowerCase() === cleanN)
+    || null;
+  const shopStock = prod ? Number(prod.stock_inhouse !== undefined && prod.stock_inhouse !== null ? prod.stock_inhouse : (prod.stock_qty || 0)) : 0;
+  const facStock = prod ? Number(prod.factory_stock || 0) : 0;
+  const buyPrice = prod ? Number(prod.purchase_price !== undefined && prod.purchase_price !== null && prod.purchase_price !== '' ? prod.purchase_price : (prod.buy_price ?? prod.cost_price ?? 0)) : 0;
+  const stats = await ensureOrderAllTimeProductStats();
+  const st = (prod?.id ? stats.byId[prod.id] : null) || (cleanN ? stats.byName[cleanN] : null);
+
+  const [{ data: draftPOs }] = await Promise.all([
+    sb.from('purchase_orders')
+      .select('id,po_no,po_date,supplier_id,supplier_name,total_amount,note,purchase_order_items(id,product_id,product_name,qty_ordered,unit_cost,internal_note)')
+      .eq('shop_id', currentShop.id)
+      .eq('status', 'draft')
+      .order('po_date', { ascending: false })
+      .order('created_at', { ascending: false }),
+    typeof ensureSuppliersLoaded === 'function' ? ensureSuppliersLoaded() : Promise.resolve()
+  ]);
+
+  const drafts = draftPOs || [];
+  _draftPOAddCtx = {
+    orderId,
+    orderNo: order?.order_no || '',
+    productId: prod?.id || (productId || null),
+    productName: prod?.name || rawName,
+    sku: prod?.sku || '',
+    drafts
+  };
+
+  const matchedDraft = prod?.preferred_supplier_id ? drafts.find(d => d.supplier_id === prod.preferred_supplier_id) : null;
+  const defaultDraftId = matchedDraft?.id || drafts[0]?.id || '__new__';
+  const supOpts = [`<option value="">-- เลือก Supplier (สำหรับ Draft ใหม่) --</option>`, ...(allSuppliers || []).map(s => `<option value="${escapeHTML(s.id)}" ${prod?.preferred_supplier_id === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`)].join('');
+
+  showDynamicModal('🛒 เพิ่มสินค้าเข้า PO Draft', `
+    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:12px">
+      <div style="font-weight:700;font-size:13.5px;color:#0f172a">${escapeHTML(_draftPOAddCtx.productName)}</div>
+      ${_draftPOAddCtx.sku ? `<div class="font-mono" style="font-size:11.5px;color:#0284c7;margin-top:2px">SKU: ${escapeHTML(_draftPOAddCtx.sku)}</div>` : ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:11px">
+        <span style="background:${shopStock>0?'#dcfce7':'#fee2e2'};color:${shopStock>0?'#15803d':'#b91c1c'};padding:2px 7px;border-radius:4px;font-weight:700">📦 ร้าน: ${fmt(shopStock)}</span>
+        <span style="background:${facStock>0?'#fef3c7':'#f1f5f9'};color:${facStock>0?'#92400e':'#64748b'};padding:2px 7px;border-radius:4px;font-weight:700">🏭 รง.: ${fmt(facStock)}</span>
+        ${st ? `<span style="background:#f5f3ff;color:#6d28d9;padding:2px 7px;border-radius:4px;font-weight:700">🔁 สั่งซ้ำ ${st.orderCount} ครั้ง · ขายรวม ${fmt(st.totalQty)} ชิ้น</span>` : ''}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>เลือก PO Draft ปลายทาง</label>
+      <select id="draft-po-target" onchange="document.getElementById('draft-po-new-sup-wrap').style.display=this.value==='__new__'?'block':'none'">
+        ${drafts.map(d => `<option value="${escapeHTML(d.id)}" ${d.id === defaultDraftId ? 'selected' : ''}>📝 ${escapeHTML(d.po_no)} · ${escapeHTML(d.supplier_name || 'ไม่ระบุ Supplier')} (${(d.purchase_order_items||[]).length} รายการ · ${fmtB(d.total_amount||0)})</option>`).join('')}
+        <option value="__new__" ${defaultDraftId === '__new__' ? 'selected' : ''}>➕ สร้าง PO Draft ใบใหม่</option>
+      </select>
+    </div>
+
+    <div class="form-group" id="draft-po-new-sup-wrap" style="display:${defaultDraftId === '__new__' ? 'block' : 'none'}">
+      <label>Supplier (สำหรับ PO Draft ใหม่)</label>
+      <select id="draft-po-new-sup">${supOpts}</select>
+    </div>
+
+    <div class="grid-2" style="gap:10px">
+      <div class="form-group">
+        <label>จำนวนที่ต้องการสั่ง (ชิ้น) <span style="color:var(--red)">*</span></label>
+        <input type="number" id="draft-po-qty" min="0.001" step="any" value="${Math.max(1, Number(defaultQty || 1))}">
+      </div>
+      <div class="form-group">
+        <label>ราคาซื้อ / หน่วย (฿)</label>
+        <input type="number" id="draft-po-cost" min="0" step="any" value="${buyPrice > 0 ? buyPrice : 0}">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>หมายเหตุภายใน (Internal Note)</label>
+      <input type="text" id="draft-po-inote" value="${escapeHTML(order?.order_no ? `SO: ${order.order_no}` : '')}" placeholder="เช่น อ้างอิง SO">
+    </div>
+
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-top:4px">
+      <input type="checkbox" id="draft-po-merge" checked style="accent-color:#0284c7">
+      <span>หากมีสินค้านี้อยู่แล้วใน PO Draft ที่เลือก ให้รวมจำนวนเพิ่มเข้าบรรทัดเดิม</span>
+    </label>
+  `, `
+    <button type="button" class="btn btn-secondary" onclick="closeModal('modal-dynamic')">ยกเลิก</button>
+    <button type="button" class="btn btn-primary" onclick="confirmAddOrderItemToDraftPO()">💾 เพิ่มเข้า PO Draft</button>
+  `);
+}
+window.openAddOrderItemToDraftPOModal = openAddOrderItemToDraftPOModal;
+
+async function confirmAddOrderItemToDraftPO() {
+  const ctx = _draftPOAddCtx;
+  if (!ctx) return;
+  const targetPoId = document.getElementById('draft-po-target')?.value || '__new__';
+  const qty = Number(document.getElementById('draft-po-qty')?.value || 0);
+  const cost = Math.max(0, Number(document.getElementById('draft-po-cost')?.value || 0));
+  const inote = (document.getElementById('draft-po-inote')?.value || '').trim();
+  const mergeSame = Boolean(document.getElementById('draft-po-merge')?.checked);
+  if (!(qty > 0)) { toast('กรุณาระบุจำนวนมากกว่า 0', 'error'); return; }
+
+  try {
+    let poId = targetPoId;
+    let poNo = '';
+    const soSuffix = ctx.orderNo ? ` [SO: ${ctx.orderNo}]` : '';
+    const itemNameForPO = ctx.productName.includes('[SO:') ? ctx.productName : `${ctx.productName}${soSuffix}`;
+
+    if (targetPoId === '__new__') {
+      const supId = document.getElementById('draft-po-new-sup')?.value || null;
+      const supObj = supId ? (allSuppliers || []).find(s => s.id === supId) : null;
+      poNo = await generatePONo(today());
+      const { data: newPO, error: poErr } = await sb.from('purchase_orders').insert({
+        shop_id: currentShop.id,
+        po_no: poNo,
+        po_date: today(),
+        supplier_id: supId || null,
+        supplier_name: supObj?.name || 'ไม่ระบุ Supplier',
+        status: 'draft',
+        total_amount: qty * cost,
+        note: ctx.orderNo ? `อ้างอิง SO: ${ctx.orderNo}` : null
+      }).select('id,po_no').single();
+      if (poErr) throw poErr;
+      poId = newPO.id;
+      const { error: itemErr } = await sb.from('purchase_order_items').insert({
+        po_id: poId,
+        product_id: ctx.productId || null,
+        product_name: itemNameForPO,
+        qty_ordered: qty,
+        qty_received: 0,
+        unit_cost: cost,
+        internal_note: inote || null
+      });
+      if (itemErr) throw itemErr;
+    } else {
+      const draftObj = (ctx.drafts || []).find(d => d.id === targetPoId);
+      poNo = draftObj?.po_no || '';
+      const existingItems = draftObj?.purchase_order_items || [];
+      const cleanTargetName = ctx.productName.replace(/\[SO:[^\]]*\]/gi, '').trim().toLowerCase();
+      const matched = mergeSame ? existingItems.find(it =>
+        (ctx.productId && it.product_id && it.product_id === ctx.productId) ||
+        (it.product_name && it.product_name.replace(/\[SO:[^\]]*\]/gi, '').trim().toLowerCase() === cleanTargetName)
+      ) : null;
+
+      if (matched) {
+        const nextQty = Number(matched.qty_ordered || 0) + qty;
+        const nextCost = Number(matched.unit_cost || 0) > 0 ? Number(matched.unit_cost) : cost;
+        const mergedNote = inote
+          ? (matched.internal_note && !matched.internal_note.includes(inote) ? `${matched.internal_note} · ${inote}` : (matched.internal_note || inote))
+          : matched.internal_note;
+        const { error: upErr } = await sb.from('purchase_order_items').update({
+          qty_ordered: nextQty,
+          unit_cost: nextCost,
+          internal_note: mergedNote || null
+        }).eq('id', matched.id);
+        if (upErr) throw upErr;
+        matched.qty_ordered = nextQty;
+        matched.unit_cost = nextCost;
+      } else {
+        const { error: insErr } = await sb.from('purchase_order_items').insert({
+          po_id: poId,
+          product_id: ctx.productId || null,
+          product_name: itemNameForPO,
+          qty_ordered: qty,
+          qty_received: 0,
+          unit_cost: cost,
+          internal_note: inote || null
+        });
+        if (insErr) throw insErr;
+        existingItems.push({ qty_ordered: qty, unit_cost: cost });
+      }
+      const newItemsTotal = existingItems.reduce((s, it) => s + (Number(it.qty_ordered || 0) * Number(it.unit_cost || 0)), 0);
+      const { discountTHB, shippingTHB } = draftObj ? getPOAdjustments(draftObj) : { discountTHB: 0, shippingTHB: 0 };
+      const nextGrandTotal = Math.max(0, newItemsTotal - discountTHB + shippingTHB);
+      await sb.from('purchase_orders').update({ total_amount: nextGrandTotal }).eq('id', poId);
+    }
+
+    closeModal('modal-dynamic');
+    toast(`เพิ่ม "${ctx.productName}" จำนวน ${fmt(qty)} ชิ้น เข้า ${poNo || 'PO Draft'} เรียบร้อย ✓`, 'success');
+    if (typeof loadOrders === 'function' && currentPage === 'orders') loadOrders();
+    if (typeof schedulePendingPOCardRefresh === 'function') schedulePendingPOCardRefresh();
+  } catch (err) {
+    toast('เพิ่มเข้า PO Draft ไม่สำเร็จ: ' + (err?.message || err), 'error');
+  }
+}
+window.confirmAddOrderItemToDraftPO = confirmAddOrderItemToDraftPO;
 
 function filterOrdersByChannel(ch) {
   const sel = document.getElementById('ord-channel');
