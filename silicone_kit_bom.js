@@ -163,9 +163,10 @@ async function openSiliconeKitBom(kitId = null) {
   }
   const { product, bom } = selected;
   const totalPcs = bom.components.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+  const _copyBtn = (val, label) => typeof miniCopyBtn === 'function' ? miniCopyBtn(val, label) : '';
   const rows = bom.components.map((item, index) => `<tr>
     <td style="padding:7px 8px;border-bottom:1px solid var(--border);font-size:11px">${index + 1}</td>
-    <td style="padding:7px 8px;border-bottom:1px solid var(--border)"><strong>${escapeHTML(item.name || item.sku)}</strong><br><small style="color:var(--text3)">${escapeHTML(item.sku)}</small></td>
+    <td style="padding:7px 8px;border-bottom:1px solid var(--border)"><strong>${escapeHTML(item.name || item.sku)}</strong>${_copyBtn(item.name || item.sku, 'Item Description')}<br><small style="color:var(--text3);font-family:var(--mono)">${escapeHTML(item.sku)}</small>${_copyBtn(item.sku, 'Item Code')}</td>
     <td style="padding:7px 8px;border-bottom:1px solid var(--border);text-align:right;font-family:var(--mono)">${Number(item.qty || 0)}</td>
     <td style="padding:7px 8px;border-bottom:1px solid var(--border);text-align:right;font-family:var(--mono)">${fmtB(item.reference_unit_price || 0)}</td>
   </tr>`).join('');
@@ -173,7 +174,7 @@ async function openSiliconeKitBom(kitId = null) {
     ? '<p style="font-size:11px;color:#92400e;background:#fffbeb;padding:8px;border-radius:7px">15×2.4 mm จำนวน 40 ตัวต่อกล่อง ตามจำนวนที่ยืนยันสำหรับการนำเข้า</p>'
     : '';
   showDynamicModal('ส่วนประกอบชุด O-Ring Silicone',
-    `<div style="font-size:13px;margin-bottom:10px"><strong>${escapeHTML(product.name)}</strong><br><span style="color:var(--text3)">${escapeHTML(product.sku)}</span></div>
+    `<div style="font-size:13px;margin-bottom:10px"><strong>${escapeHTML(product.name)}</strong>${_copyBtn(product.name, 'Item Description')}<br><span style="color:var(--text3);font-family:var(--mono)">${escapeHTML(product.sku)}</span>${_copyBtn(product.sku, 'Item Code')}</div>
      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12px">
        <span class="badge badge-gray">${bom.components.length} ขนาด</span><span class="badge badge-gray">${totalPcs} ตัว/กล่อง</span>
        <span class="badge badge-gray">กล่องจริง ${Number(product.stock_qty || 0)}</span>
