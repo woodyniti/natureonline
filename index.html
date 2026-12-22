@@ -23944,7 +23944,8 @@ async function applyPOsToStock() {
 
   const pendingRows = [];
   selectedPOs.forEach(po => {
-    (linesByPO.get(po.id)||[]).forEach((it, lineIndex) => {
+    const sortedPoLines = typeof sortPOItems === 'function' ? sortPOItems(linesByPO.get(po.id) || [], getPOMeta(po)) : (linesByPO.get(po.id) || []);
+    sortedPoLines.forEach((it, lineIndex) => {
       const remaining = Number(it.qty_ordered) - Number(it.qty_received||0);
       // Keep fully received lines available at quantity 0, in case the supplier ships extra.
       let pid = it.product_id || '';
