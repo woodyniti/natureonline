@@ -56269,6 +56269,23 @@ async function viewProductInventoryPosting(productId) {
         badgeStyle = 'background:#fef3c7;color:#92400e';
         docType = null; docId = null; refDoc = 'Stock Adjustment';
       }
+      let movePrice = Number(m.cost_per_unit) || Number(prod.current_cost) || 0;
+      let priceKind = 'cost';
+      if (typeKey === 'out' || docType === 'order') {
+        const matchedOrd = relatedOrder
+          || (docId ? ordersList.find(o => o.id === docId) : null)
+          || (refDoc && refDoc !== '-' ? ordersList.find(o => o.order_no && o.order_no.toLowerCase() === refDoc.toLowerCase()) : null);
+        const matchedOi = matchedOrd ? (matchedOrd.order_items || []).find(oi => isMatchProd(oi)) : null;
+        movePrice = Number(matchedOi?.sell_price) || Number(prod.sell_price) || movePrice;
+        priceKind = 'sell';
+      } else if (typeKey === 'in' || docType === 'po') {
+        const matchedPo = (docId ? posList.find(p => p.id === docId) : null)
+          || (refDoc && refDoc !== '-' ? posList.find(p => p.po_no && p.po_no.toLowerCase() === refDoc.toLowerCase()) : null);
+        const matchedPoi = matchedPo ? (matchedPo.purchase_order_items || []).find(poi => isMatchProd(poi)) : null;
+        movePrice = Number(matchedPoi?.unit_cost) || Number(m.cost_per_unit) || Number(prod.purchase_price || prod.buy_price || prod.current_cost) || 0;
+        priceKind = 'buy';
+      }
+
       unifiedList.push({
         id: 'sm_' + m.id,
         date: m.move_date || (m.created_at ? m.created_at.slice(0, 10) : today()),
@@ -56279,7 +56296,8 @@ async function viewProductInventoryPosting(productId) {
         qty: signedQty,
         countTarget,
         isPending: false,
-        unitCostPrice: Number(m.cost_per_unit) || Number(prod.current_cost) || 0,
+        unitCostPrice: movePrice,
+        priceKind: priceKind,
         docType: docType,
         docId: docId,
         refDoc: refDoc,
@@ -56319,6 +56337,7 @@ async function viewProductInventoryPosting(productId) {
             qty: -q,
             isPending: true,
             unitCostPrice: Number(oi.sell_price) || Number(prod.sell_price) || 0,
+            priceKind: 'sell',
             docType: 'order',
             docId: ord.id,
             refDoc: orderNo,
@@ -56340,6 +56359,7 @@ async function viewProductInventoryPosting(productId) {
               qty: -uncoveredQty,
               isPending: false,
               unitCostPrice: Number(oi.sell_price) || Number(prod.sell_price) || 0,
+            priceKind: 'sell',
               docType: 'order',
               docId: ord.id,
               refDoc: orderNo,
@@ -56380,7 +56400,8 @@ async function viewProductInventoryPosting(productId) {
               badgeStyle: 'background:#dcfce7;color:#15803d',
               qty: uncoveredQty,
               isPending: false,
-              unitCostPrice: Number(poi.unit_cost) || Number(prod.purchase_price) || 0,
+              unitCostPrice: Number(poi.unit_cost) || Number(prod.purchase_price || prod.buy_price) || 0,
+            priceKind: 'buy',
               docType: 'po',
               docId: po.id,
               refDoc: poNo,
@@ -56403,7 +56424,8 @@ async function viewProductInventoryPosting(productId) {
             badgeStyle: 'background:#fef3c7;color:#b45309;border:1px solid #fde68a',
             qty: pendingQty,
             isPending: true,
-            unitCostPrice: Number(poi.unit_cost) || Number(prod.purchase_price) || 0,
+            unitCostPrice: Number(poi.unit_cost) || Number(prod.purchase_price || prod.buy_price) || 0,
+            priceKind: 'buy',
             docType: 'po',
             docId: po.id,
             refDoc: poNo,
@@ -57030,8 +57052,9 @@ function renderInventoryPostingTableRows(list) {
         <td style="padding:9px 8px;text-align:right;font-family:var(--mono);font-size:13.5px;font-weight:800;color:${!tx.isPending && tx.runningBalance < 0 ? '#dc2626' : '#0f172a'};background:${!tx.isPending && tx.runningBalance < 0 ? '#fef2f2' : tx.isPending ? '#f8fafc' : '#f0fdf4'}">
           ${tx.isPending ? (tx.typeKey === 'pending_so' ? '<span style="color:#b91c1c;font-size:11px;font-weight:700">(รอจัดส่ง)</span>' : '<span style="color:#d97706;font-size:11px;font-weight:700">(รอรับเข้า)</span>') : (tx.runningBalance < 0 ? `<span style="color:#dc2626">⚠️ ${fmt(tx.runningBalance)}</span>` : fmt(tx.runningBalance))}
         </td>
-        <td style="padding:9px 8px;text-align:right;font-family:var(--mono);font-size:12.5px;color:#64748b">
+        <td style="padding:9px 8px;text-align:right;font-family:var(--mono);font-size:12.5px;color:${tx.priceKind==='sell'?'#15803d':(tx.priceKind==='buy'?'#0369a1':'#64748b')};font-weight:${tx.priceKind==='sell'||tx.priceKind==='buy'?'700':'500'}">
           ${fmtB(tx.unitCostPrice)}
+          ${tx.priceKind==='sell'?'<div style="font-size:9.5px;color:#16a34a;font-weight:600">ราคาขาย</div>':(tx.priceKind==='buy'?'<div style="font-size:9.5px;color:#0284c7;font-weight:600">ราคาซื้อ</div>':'')}
         </td>
         <td style="padding:9px 8px;font-size:12px;font-family:var(--mono)">
           ${(()=>{
