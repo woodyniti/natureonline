@@ -5195,7 +5195,8 @@ async function dashboard() {
 
   const [
     ordRes, expRes, prodRes, empRes, poRes, repeatRes, landedRes, allExpRes, allLandedRes, _shopeeReady, otherIncomeRes, allOtherIncomeRes, arRes, arPayRes,
-    prevOrdRes, prevExpRes, prevPoRes, prevOtherIncomeRes, prevArPayRes, prevLandedRes
+    prevOrdRes, prevExpRes, prevPoRes, prevOtherIncomeRes, prevArPayRes, prevLandedRes,
+    allPosRes, allApRes, allInvRes
   ] = await Promise.all([
     sb.from('orders').select('*,order_items(*)').eq('shop_id', currentShop.id).gte('order_date',ms).lte('order_date',me),
     sb.from('expenses').select('*').eq('shop_id', currentShop.id).gte('expense_date',ms).lte('expense_date',me),
@@ -5209,8 +5210,8 @@ async function dashboard() {
     sb.from('expenses').select('*').eq('shop_id', currentShop.id).limit(10000),
     sb.from('landed_costs').select('move_date,type,amount').eq('shop_id', currentShop.id).limit(10000),
     Promise.all([ensureShopeeFeeData(), ensureLazadaSummary()]),
-    sb.from('other_income').select('income_date,realized_profit').eq('shop_id', currentShop.id).gte('income_date',ms).lte('income_date',me),
-    sb.from('other_income').select('income_date,realized_profit').eq('shop_id', currentShop.id).limit(10000),
+    sb.from('other_income').select('income_date,realized_profit,principal_return').eq('shop_id', currentShop.id).gte('income_date',ms).lte('income_date',me),
+    sb.from('other_income').select('income_date,realized_profit,principal_return').eq('shop_id', currentShop.id).limit(10000),
     sb.from('ar_invoices').select('id, ar_no, total_amount, paid_amount, status, ar_date').eq('shop_id', currentShop.id),
     sb.from('ar_payments').select('id, amount, pay_date, ar_id').eq('shop_id', currentShop.id).gte('pay_date', ms).lte('pay_date', me),
     // Previous period queries สำหรับคำนวณ % เติบโต
@@ -5219,7 +5220,10 @@ async function dashboard() {
     sb.from('purchase_orders').select('*,purchase_order_items(*)').eq('shop_id', currentShop.id).gte('po_date', prevMs).lte('po_date', prevMe),
     sb.from('other_income').select('income_date,realized_profit').eq('shop_id', currentShop.id).gte('income_date', prevMs).lte('income_date', prevMe),
     sb.from('ar_payments').select('id, amount, pay_date, ar_id').eq('shop_id', currentShop.id).gte('pay_date', prevMs).lte('pay_date', prevMe),
-    sb.from('landed_costs').select('*').eq('shop_id', currentShop.id).gte('move_date', prevMs).lte('move_date', prevMe)
+    sb.from('landed_costs').select('*').eq('shop_id', currentShop.id).gte('move_date', prevMs).lte('move_date', prevMe),
+    sb.from('purchase_orders').select('id,po_no,po_date,status,supplier_id,supplier_name,total_amount,note,purchase_order_items(qty_ordered,unit_cost)').eq('shop_id', currentShop.id).neq('status','cancelled').neq('status','draft').limit(10000),
+    sb.from('ap_invoices').select('id,total_amount,paid_amount,status,ap_date').eq('shop_id', currentShop.id).neq('status','cancelled'),
+    sb.from('investments').select('id,principal,fees,status').eq('shop_id', currentShop.id)
   ]);
 
   const allOrdersForRepeat = (repeatRes.data || []).filter(o => !isOrderCancelled(o));
@@ -5488,11 +5492,62 @@ async function dashboard() {
     .filter(l => l.type === 'ค่าจัดการ' || l.type === 'ค่าขนส่ง')
     .reduce((s,l) => s + Number(l.amount||0), 0);
   const lifetimeOtherIncome = (allOtherIncomeRes?.data||[]).reduce((s,e)=>s+Number(e.realized_profit||0),0);
+  const lifetimeSupWeeklyExp = calculatePeriodSupplierWeeklyExpenses(allPosRes?.data || []).total;
   const lifetimeProfitAfterPlatform = lifetimeRevenue - lifetimeCost - lifetimePlatformFee;
   const lifetimeCommBase = Math.max(0, lifetimeProfitAfterPlatform);
   const lifetimeEmployeeComm = lifetimeCommBase * (DEFAULT_EMP_COMM_PCT / 100);
   const lifetimeCfoWage = lifetimeCommBase * (CFO_WAGE_PCT / 100);
-  const cumulativeNetProfit = lifetimeProfitAfterPlatform - lifetimeExpenses - lifetimeLanded - lifetimeEmployeeComm - lifetimeCfoWage + lifetimeOtherIncome;
+  const cumulativeNetProfit = lifetimeProfitAfterPlatform - lifetimeExpenses - lifetimeLanded - lifetimeSupWeeklyExp - lifetimeEmployeeComm - lifetimeCfoWage + lifetimeOtherIncome;
+
+  // ── Cash Reconciliation (กระทบยอดกำไรสุทธิ P&L vs เงินคงเหลือในบัญชีจริง) ──
+  const allAPInvoices = allApRes?.data || [];
+  const totalAPOutstanding = allAPInvoices
+    .filter(a => a.status !== 'paid')
+    .reduce((s, a) => s + Math.max(0, Number(a.total_amount || 0) - Number(a.paid_amount || 0)), 0);
+  const lifetimeOwnerDrawRows = (allExpRes?.data || []).filter(isOwnerDrawExpense);
+  const lifetimeOwnerDrawPaid = lifetimeOwnerDrawRows.reduce((s, e) => s + ownerDrawPaymentAudit(e).paid, 0);
+  const lifetimeOwnerDrawReview = lifetimeOwnerDrawRows.filter(e => ownerDrawPaymentAudit(e).needsReview).length;
+  const totalInvPrincipalOut = (allInvRes?.data || [])
+    .filter(inv => inv.status !== 'written_off')
+    .reduce((s, inv) => s + Number(inv.principal || 0) + Number(inv.fees || 0), 0);
+  const totalInvPrincipalReturned = (allOtherIncomeRes?.data || [])
+    .reduce((s, inc) => s + Number(inc.principal_return || 0), 0);
+  const activeInvestmentNet = Math.max(0, totalInvPrincipalOut - totalInvPrincipalReturned);
+  const accruedStaffShareTotal = lifetimeEmployeeComm + lifetimeCfoWage;
+  const baseCashFromPL = cumulativeNetProfit + accruedStaffShareTotal - stockValue - totalAROutstanding + totalAPOutstanding - lifetimeOwnerDrawPaid - activeInvestmentNet;
+  window._cashReconBase = baseCashFromPL;
+  window.updateCashReconDiff = function() {
+    const openVal = Number(document.getElementById('recon-opening-bal')?.value || 0);
+    const actualVal = Number(document.getElementById('recon-actual-bal')?.value || 0);
+    const hasActual = String(document.getElementById('recon-actual-bal')?.value || '').trim() !== '';
+    try {
+      localStorage.setItem('sealthai_cash_recon_' + (currentShop?.id || ''), JSON.stringify({ opening: openVal, actual: hasActual ? actualVal : '' }));
+    } catch {}
+    const est = Number(window._cashReconBase || 0) + openVal;
+    const diff = actualVal - est;
+    const estEl = document.getElementById('recon-est-val');
+    const diffEl = document.getElementById('recon-diff-val');
+    const hintEl = document.getElementById('recon-diff-hint');
+    const boxEl = document.getElementById('recon-diff-box');
+    if (estEl) estEl.textContent = fmtB(est);
+    if (diffEl) {
+      diffEl.textContent = hasActual ? ((diff >= 0 ? '+' : '') + fmtB(diff)) : 'กรอกยอดธนาคารเพื่อเทียบ';
+      diffEl.style.color = hasActual ? (diff >= 0 ? '#15803d' : '#dc2626') : '#64748b';
+    }
+    if (boxEl) {
+      boxEl.style.background = hasActual ? (Math.abs(diff) < 1 ? '#f0fdf4' : '#fffbeb') : '#f8fafc';
+      boxEl.style.borderColor = hasActual ? (Math.abs(diff) < 1 ? '#86efac' : '#fde68a') : '#e2e8f0';
+    }
+    if (hintEl) {
+      hintEl.textContent = hasActual
+        ? (Math.abs(diff) < 1
+            ? '✅ ยอดตรงกันพอดี!'
+            : (diff > 0
+                ? 'เงินในบัญชีมากกว่าที่คำนวณ (เช่น ยังไม่ได้โอนค่าแรง/ค่าคอม 30%, เงินทุนเพิ่ม หรือ AP ที่ยังไม่บันทึก)'
+                : 'เงินในบัญชีน้อยกว่าที่คำนวณ (เช่น เงินค้างใน Shopee/Lazada, จ่ายล่วงหน้า PO หรือรายจ่ายยังไม่บันทึก)'))
+        : 'ระบบจำยอดตั้งต้นและยอดธนาคารไว้ในเครื่องนี้ให้อัตโนมัติ';
+    }
+  };
 
   // Timeline กำไรสุทธิสะสม: ใช้หาวันที่แตะเป้าครั้งแรกและประมาณเวลาไปยังเป้าถัดไป
   const profitByDate = {};
@@ -5967,6 +6022,72 @@ async function dashboard() {
         </div>
       </div>
     </div>
+
+    <!-- ════════ CASH RECONCILIATION (กระทบยอดเงินในบัญชีจริง) ════════ -->
+    ${(() => {
+      const savedRecon = (() => {
+        try { return JSON.parse(localStorage.getItem('sealthai_cash_recon_' + (currentShop?.id || '')) || '{}'); }
+        catch { return {}; }
+      })();
+      const openBal = Number(savedRecon.opening || 0);
+      const hasActual = savedRecon.actual !== undefined && savedRecon.actual !== '' && savedRecon.actual !== null;
+      const actualBank = Number(savedRecon.actual || 0);
+      const estBank = baseCashFromPL + openBal;
+      const diffBank = actualBank - estBank;
+      const reconRows = [
+        { label: '✅ กำไรสุทธิสะสมตลอดอายุร้าน (P&L)', val: cumulativeNetProfit, color: cumulativeNetProfit >= 0 ? '#15803d' : '#dc2626', note: 'ยอดขาย − COGS − ค่าใช้จ่าย − ค่าแรง/คอม 30%' },
+        { label: '➕ บวกกลับ: ค่าแรง CFO & ค่าคอม 30% (ตั้งค้างใน P&L)', val: accruedStaffShareTotal, color: '#0369a1', note: 'ยังไม่ออกจากบัญชีหากยังไม่ได้โอนจ่ายจริง' },
+        { label: '➖ หัก: มูลค่าสต๊อกคงเหลือในคลัง (เงินจมในสินค้า)', val: -stockValue, color: '#b45309', note: `${products.length} รายการ (คลิกไปหน้าสินค้า)`, click: `showPage('products')` },
+        { label: '➖ หัก: ลูกหนี้การค้าค้างรับ (AR Outstanding)', val: -totalAROutstanding, color: '#d97706', note: `${arPendingCount} ใบแจ้งหนี้ที่ลูกค้ายังไม่โอน (คลิกดู AR)`, click: `showPage('arinvoice')` },
+        { label: '➕ บวก: เจ้าหนี้การค้าค้างจ่าย (AP Outstanding)', val: totalAPOutstanding, color: '#0f766e', note: `บิลซื้อที่ยังไม่โอนจ่าย Supplier (คลิกดู AP)`, click: `showPage('apinvoice')` },
+        { label: '➖ หัก: ถอนเงินเจ้าของ / ปันผล (จ่ายจริง)', val: -lifetimeOwnerDrawPaid, color: '#0284c7', note: `${lifetimeOwnerDrawRows.length} รายการ${lifetimeOwnerDrawReview ? ` · ⚠️ รอตรวจ ${lifetimeOwnerDrawReview} รายการ` : ''}`, click: `showPage('monthly')` },
+        { label: '➖ หัก: เงินลงทุนคงค้าง (Investments)', val: -activeInvestmentNet, color: '#7c3aed', note: 'เงินต้นที่โอนไปลงทุนยังไม่คืน (คลิกดู Finance)', click: `showPage('finance')` }
+      ];
+      return `
+      <div class="card mb-4" style="padding:16px;border-left:4px solid #0284c7">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div>
+            <div class="card-title" style="margin:0">🏦 กระทบยอดเงินในบัญชี (Cash Reconciliation)</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:3px">เปรียบเทียบกำไรสุทธิทางบัญชี (P&amp;L) กับยอดเงินคงเหลือจริงในบัญชีธนาคาร เพื่อหาจุดที่ตัวเลข Diff กัน</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <label style="font-size:11.5px;color:var(--text2);display:flex;flex-direction:column;gap:2px">
+              <span>เงินตั้งต้นในบัญชี (฿)</span>
+              <input type="number" id="recon-opening-bal" value="${openBal || ''}" placeholder="0" oninput="updateCashReconDiff()" style="width:130px;padding:4px 8px;font-size:12.5px;font-family:var(--mono);border:1px solid var(--border2);border-radius:6px">
+            </label>
+            <label style="font-size:11.5px;color:var(--text2);display:flex;flex-direction:column;gap:2px">
+              <span>เงินจริงในบัญชีวันนี้ (฿)</span>
+              <input type="number" id="recon-actual-bal" value="${hasActual ? actualBank : ''}" placeholder="กรอกยอดธนาคาร" oninput="updateCashReconDiff()" style="width:150px;padding:4px 8px;font-size:12.5px;font-family:var(--mono);border:1.5px solid #0284c7;border-radius:6px;font-weight:700">
+            </label>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px">
+            ${reconRows.map(r => `
+              <div ${r.click ? `onclick="${r.click}"` : ''} style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px dashed #e2e8f0;${r.click ? 'cursor:pointer;' : ''}font-size:12px">
+                <div>
+                  <div style="font-weight:600;color:#1e293b">${r.label}${r.click ? ' <span style="font-size:10px;color:#0284c7">🔍</span>' : ''}</div>
+                  <div style="font-size:10.5px;color:#64748b">${r.note}</div>
+                </div>
+                <div class="font-mono" style="font-weight:700;color:${r.color};white-space:nowrap">${r.val >= 0 ? '+' : ''}${fmtB(r.val)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 14px">
+              <div style="font-size:11.5px;color:#1e40af;font-weight:700">🏦 เงินในบัญชีที่ควรมี (คำนวณจากระบบ + เงินตั้งต้น)</div>
+              <div id="recon-est-val" class="font-mono" style="font-size:22px;font-weight:800;color:#1d4ed8;margin-top:4px">${fmtB(estBank)}</div>
+              <div style="font-size:11px;color:#3b82f6;margin-top:3px">* ยังไม่รวมเงินค้างโอนใน Shopee/Lazada Seller Balance และค่าใช้จ่ายที่ยังไม่ได้บันทึก</div>
+            </div>
+            <div id="recon-diff-box" style="background:${hasActual ? (Math.abs(diffBank) < 1 ? '#f0fdf4' : '#fffbeb') : '#f8fafc'};border:1px solid ${hasActual ? (Math.abs(diffBank) < 1 ? '#86efac' : '#fde68a') : '#e2e8f0'};border-radius:10px;padding:12px 14px">
+              <div style="font-size:11.5px;color:#475569;font-weight:700">⚖️ ส่วนต่าง (เงินจริงในบัญชี − ยอดคำนวณระบบ)</div>
+              <div id="recon-diff-val" class="font-mono" style="font-size:20px;font-weight:800;color:${hasActual ? (diffBank >= 0 ? '#15803d' : '#dc2626') : '#64748b'};margin-top:4px">${hasActual ? ((diffBank >= 0 ? '+' : '') + fmtB(diffBank)) : 'กรอกยอดธนาคารเพื่อเทียบ'}</div>
+              <div id="recon-diff-hint" style="font-size:11px;color:#64748b;margin-top:3px">${hasActual ? (Math.abs(diffBank) < 1 ? '✅ ยอดตรงกันพอดี!' : (diffBank > 0 ? 'เงินในบัญชีมากกว่าที่คำนวณ (เช่น ยังไม่ได้โอนค่าแรง/ค่าคอม 30%, เงินทุนเพิ่ม หรือ AP ที่ยังไม่บันทึก)' : 'เงินในบัญชีน้อยกว่าที่คำนวณ (เช่น เงินค้างใน Shopee/Lazada, จ่ายล่วงหน้า PO หรือรายจ่ายยังไม่บันทึก)')) : 'ระบบจำยอดตั้งต้นและยอดธนาคารไว้ในเครื่องนี้ให้อัตโนมัติ'}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    })()}
 
     <div class="grid-2 mb-4">
       <div class="card">
@@ -41331,12 +41452,12 @@ async function loadDashData() {
     const otherIncomes = otherIncomeRes?.data || [];
     const pos      = poRes?.data || [];
 
-    // fallback ต้นทุน: ถ้า order_item ขายก่อนรับเข้า (cost_per_unit=0) ให้ใช้ current_cost ของสินค้าแทน
+    // fallback ต้นทุน: ใช้สูตรเดียวกับ Dashboard ภาพรวม (cost_per_unit -> current_cost -> purchase_price/buy_price)
     const _prodCostMap = {};
-    products.forEach(p => { if (p.id) _prodCostMap[p.id] = Number(p.current_cost || 0); });
+    products.forEach(p => { if (p.id) _prodCostMap[p.id] = normalizeProduct(p); });
     const _orderCost = (o) => (o.order_items || []).reduce((s, it) => {
-      const c = Number(it.cost_per_unit || 0);
-      return s + Number(it.qty || 0) * (c > 0 ? c : Number(_prodCostMap[it.product_id] || 0));
+      const p = _prodCostMap[it.product_id] || (allProducts || []).find(x => x.id === it.product_id);
+      return s + Number(it.qty || 0) * getEffectiveOrderItemCost(it, p).cost;
     }, 0);
 
     const sales    = orders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
@@ -41374,7 +41495,7 @@ async function loadDashData() {
   const netPct      = totalIncome > 0 ? (netProfit / totalIncome * 100).toFixed(1) : '0.0';
   const grossPct    = sales > 0 ? (grossProfit / sales * 100).toFixed(1) : '0.0';
   const apTotal     = ap.reduce((s, a) => s + Number(a.total_amount) - Number(a.paid_amount || 0), 0);
-  const totalOperatingExp = expSum + platformFee + handlingCost + shippingCostGR + totalEmpComm + cfoWage;
+  const totalOperatingExp = expSum + platformFee + handlingCost + shippingCostGR + totalSupWeeklyExp + totalEmpComm + cfoWage;
 
   const ownerDrawRows = expenses.filter(isOwnerDrawExpense);
   const ownerDrawSum = ownerDrawRows.reduce((s, e) => s + ownerDrawPaymentAudit(e).paid, 0);
