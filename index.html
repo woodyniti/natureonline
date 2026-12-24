@@ -34217,7 +34217,7 @@ function renderPODocumentsTable(rows, lastReceiptByPO, from, to) {
         '<td>' + poBadge(po.status) + '</td>' +
         '<td style="font-size:12px">' + renderPOListReceiptDate(po, lastReceiptByPO.get(po.id)) + '</td>' +
         '<td style="font-size:12px;font-weight:700;white-space:nowrap;color:' + (['sent','partial'].includes(po.status) ? 'var(--blue)' : 'var(--text3)') + '" title="นับจากวันที่ PO ถึงวันนี้">' + escapeHTML(pendingPOWaitText(po, poAsOf)) + '</td>' +
-        '<td><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();viewPO(&quot;' + po.id + '&quot;)">ดู</button></td>' +
+        '<td><div style="display:flex;gap:4px;justify-content:flex-end"><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();viewPO(&quot;' + po.id + '&quot;)">ดู</button><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();duplicatePO(&quot;' + po.id + '&quot;)" title="ทำซ้ำ (Duplicate) เป็น PO ใหม่">📋 ทำซ้ำ</button></div></td>' +
       '</tr>';
     }).join('') +
     '</tbody></table></div>' +
@@ -34246,7 +34246,7 @@ function renderPODocumentsTable(rows, lastReceiptByPO, from, to) {
           '<div style="font-size:11px;color:var(--text3)"><span style="font-weight:700;color:var(--accent);margin-right:4px">#' + (idx + 1) + '</span> · ' + po.po_date + ' · ' + escapeHTML(po.po_no || '-') + miniCopyBtn(po.po_no, 'เลขที่ PO') + (supRef ? ' · <span style="color:var(--blue);font-weight:600">Ref: ' + escapeHTML(supRef) + miniCopyBtn(supRef, 'Ref ผู้ขาย') + '</span>' : '') + (((from && po.po_date < from) || (to && po.po_date > to)) ? ' · <span style="color:var(--blue);font-weight:600">ค้างจากช่วงอื่น</span>' : '') + '</div></div>' +
           '<div class="font-mono text-amber" style="font-size:15px;font-weight:700;text-align:right">' + amtMobile + '</div>' +
         '</div>' +
-        poBadge(po.status) + '<div style="font-size:12px;margin-top:7px">' + renderPOListReceiptDate(po, lastReceiptByPO.get(po.id)) + '</div><div style="font-size:12px;margin-top:7px;color:' + (['sent','partial'].includes(po.status) ? 'var(--blue)' : 'var(--text3)') + ';font-weight:700">⏱️ รอสินค้า: ' + escapeHTML(pendingPOWaitText(po, poAsOf)) + '</div></div>';
+        poBadge(po.status) + '<div style="font-size:12px;margin-top:7px">' + renderPOListReceiptDate(po, lastReceiptByPO.get(po.id)) + '</div><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:7px"><div style="font-size:12px;color:' + (['sent','partial'].includes(po.status) ? 'var(--blue)' : 'var(--text3)') + ';font-weight:700">⏱️ รอสินค้า: ' + escapeHTML(pendingPOWaitText(po, poAsOf)) + '</div><button class="btn btn-secondary btn-sm" style="font-size:11px;padding:3px 8px" onclick="event.stopPropagation();duplicatePO(&quot;' + po.id + '&quot;)">📋 ทำซ้ำ</button></div></div>';
     }).join('') +
     '</div>';
 }
@@ -34582,7 +34582,7 @@ async function loadDraftPOCard() {
           <span style="display:block;font-size:11px;color:var(--text3);margin-top:3px">${escapeHTML(po.supplier_name || '-')} · วันที่ PO ${escapeHTML(pendingPOReadableDate(po.po_date))}</span>
           <span style="display:block;font-size:12px;font-weight:700;color:#92400e;margin-top:4px">${fmtB(po.total_amount || 0)} · ${items.length} รายการ</span>
           ${items.length ? `<span style="display:block;font-size:11px;color:var(--text2);margin-top:4px;overflow-wrap:anywhere">↳ ${escapeHTML(items[0].product_name || '-')} (${fmt(items[0].qty_ordered || 0)} ชิ้น)${items.length > 1 ? ` · อีก ${items.length - 1} รายการ` : ''}</span>` : ''}
-        </span></summary><div style="margin-top:9px">${items.map((it, i) => `<div class="po-pending-item"><span style="min-width:0;overflow-wrap:anywhere">${i + 1}. ${escapeHTML(it.product_name || '-')}</span><span style="white-space:nowrap;text-align:right"><b>${fmt(it.qty_ordered || 0)}</b> ชิ้น</span></div>`).join('')}</div></details><div class="po-pending-actions"><button type="button" class="btn btn-warning btn-sm" onclick="editPO('${escapeHTML(po.id)}')">✏️ แก้ไข</button><button type="button" class="btn btn-secondary btn-sm" onclick="viewPO('${escapeHTML(po.id)}')">ดู PO</button></div></div>`;
+        </span></summary><div style="margin-top:9px">${items.map((it, i) => `<div class="po-pending-item"><span style="min-width:0;overflow-wrap:anywhere">${i + 1}. ${escapeHTML(it.product_name || '-')}</span><span style="white-space:nowrap;text-align:right"><b>${fmt(it.qty_ordered || 0)}</b> ชิ้น</span></div>`).join('')}</div></details><div class="po-pending-actions"><button type="button" class="btn btn-warning btn-sm" onclick="editPO('${escapeHTML(po.id)}')">✏️ แก้ไข</button><button type="button" class="btn btn-secondary btn-sm" onclick="duplicatePO('${escapeHTML(po.id)}')" title="ทำซ้ำ Draft PO">📋 ทำซ้ำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="viewPO('${escapeHTML(po.id)}')">ดู PO</button></div></div>`;
       }).join('')}</div>`;
   } catch (error) {
     console.error('loadDraftPOCard failed:', error);
@@ -37387,6 +37387,77 @@ function calcPOTotal(){
   return total;
 }
 
+async function duplicatePO(poId) {
+  try {
+    const { data: po, error } = await sb.from('purchase_orders')
+      .select('*,purchase_order_items(*)')
+      .eq('id', poId)
+      .single();
+    if (error || !po) {
+      toast('ไม่พบข้อมูล PO ที่ต้องการทำซ้ำ', 'error');
+      return;
+    }
+    const items = typeof sortPOItems === 'function'
+      ? sortPOItems(po.purchase_order_items || [], getPOMeta(po))
+      : (po.purchase_order_items || []);
+    const poRate = typeof getPOExchangeRate === 'function' ? getPOExchangeRate(po) : (Number(po.exchange_rate) || 35);
+    const usdMatch = (po.note || '').match(/\[(?:สกุลเงิน|currency):\s*USD(?:,\s*(?:อัตราแลกเปลี่ยน|rate):\s*([\d.]+))?\]/i);
+    const isUSD = po.currency === 'USD' || Boolean(usdMatch);
+
+    const prefilled = items.map(it => {
+      const thbCost = Number(it.unit_cost || 0);
+      return {
+        product_id: it.product_id || null,
+        product_name: it.product_name || '',
+        sku: it.sku || '',
+        qty_ordered: Number(it.qty_ordered || 1),
+        unit_cost: isUSD && poRate > 0 ? Number((thbCost / poRate).toFixed(4)) : thbCost,
+        internal_note: it.internal_note || ''
+      };
+    });
+
+    if (document.getElementById('modal-po-detail')?.classList.contains('open')) {
+      closeModal('modal-po-detail');
+    }
+    await showPage('purchase');
+    setTimeout(() => {
+      openNewPO(prefilled, po.supplier_id || null);
+      if (!po.supplier_id && po.supplier_name) {
+        const supNameEl = document.getElementById('po-supplier-name');
+        if (supNameEl) supNameEl.value = po.supplier_name;
+      }
+      if (isUSD) {
+        const curEl = document.getElementById('po-currency');
+        const exEl = document.getElementById('po-exrate');
+        if (curEl) curEl.value = 'USD';
+        if (exEl) exEl.value = String(poRate);
+        if (typeof togglePoCurrency === 'function') togglePoCurrency();
+      }
+      if (typeof getPOAdjustments === 'function') {
+        const adj = getPOAdjustments(po);
+        const discEl = document.getElementById('po-discount');
+        const discTypeEl = document.getElementById('po-discount-type');
+        const shipEl = document.getElementById('po-shipping');
+        if (discEl && adj.discountRaw) discEl.value = String(adj.discountRaw);
+        if (discTypeEl && adj.discountType) discTypeEl.value = adj.discountType;
+        if (shipEl && adj.shippingRaw) shipEl.value = String(adj.shippingRaw);
+      }
+      const vatEl = document.getElementById('po-vat-check');
+      if (vatEl && Number(po.vat_amount || 0) > 0) vatEl.checked = true;
+      const noteEl = document.getElementById('po-note');
+      if (noteEl) {
+        const clean = typeof getCleanPONote === 'function' ? getCleanPONote(po.note) : (po.note || '');
+        noteEl.value = clean ? `${clean} (คัดลอกจาก ${po.po_no || ''})` : `คัดลอกจาก ${po.po_no || ''}`;
+      }
+      if (typeof calcPOTotal === 'function') calcPOTotal();
+      toast(`ทำซ้ำจาก ${po.po_no || 'PO'} เรียบร้อย ✓ (สามารถบันทึกเป็น Draft หรือส่งซื้อได้ทันที)`, 'success');
+    }, 200);
+  } catch (err) {
+    toast('ทำซ้ำ PO ไม่สำเร็จ: ' + (err?.message || err), 'error');
+  }
+}
+window.duplicatePO = duplicatePO;
+
 let _poSaving = false;
 async function savePO(status) {
   const date=document.getElementById('po-date').value;
@@ -37715,6 +37786,7 @@ async function viewPO(poId) {
   let btns = '<button class="btn btn-secondary" onclick="closeModal(&quot;modal-po-detail&quot;)">ปิด</button>';
   if (hasDupItems) btns += '<button class="btn btn-warning btn-sm" onclick="dedupePOItems(&quot;'+poId+'&quot;)" title="พบรายการสินค้าซ้ำใน PO นี้">🧹 ลบรายการซ้ำ</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="printPO(&quot;'+poId+'&quot;)">🖨 พิมพ์ PO</button>';
+  btns += '<button class="btn btn-secondary btn-sm" onclick="duplicatePO(&quot;'+poId+'&quot;)" title="ทำซ้ำ (Duplicate) เป็น PO / Draft ใหม่">📋 ทำซ้ำ (Duplicate)</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="printPOItemLabels10x15(&quot;'+poId+'&quot;)" style="background:#fff3e0;color:#c2410c;border:1.5px solid #fdba74;font-weight:700" title="พิมพ์ฉลากสินค้าขนาด 10x15 cm สติกเกอร์ความร้อน แผ่นละ 4 รายการ">🏷️ ฉลาก 10x15 cm (4 รายการ/แผ่น)</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="printPOItemLabels(&quot;'+poId+'&quot;)">🏷️ พิมพ์ฉลากสินค้า A4</button>';
   btns += '<button class="btn btn-secondary btn-sm" onclick="openDocumentRelationshipMap({ docType: &quot;po&quot;, docId: &quot;'+poId+'&quot;, docNo: &quot;'+escapeHTML(po.po_no||'')+'&quot; })" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-weight:700" title="ดูผังความสัมพันธ์เอกสาร (Relationship Map)">🗺️ ผังเอกสาร (Map)</button>';
