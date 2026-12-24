@@ -33367,16 +33367,21 @@ function getCleanPONote(note) {
   if (!note) return '';
   return String(note)
     .replace(/<!--PO_META:[\s\S]*?-->/gi, '')
+    .replace(/<!--PO_META:[\s\S]*$/gi, '')
     .replace(/\[PO_META:\{[\s\S]*?\}\]/gi, '')
-    // Clean any previously leaked PO_META JSON fragments caused by inner [SO: ...] brackets
+    // Clean any previously leaked PO_META JSON fragments or trailing }--> artifacts
     .replace(/[\s/]*",?"qty":[\s\S]*?\}\]\s*\}-->/gi, '')
+    .replace(/\}\s*-->/g, '')
+    .replace(/\]\s*-->/g, '')
     .replace(/<!--PO_ITEM_NOTES:[\s\S]*?-->/gi, '')
+    .replace(/<!--PO_ITEM_NOTES:[\s\S]*$/gi, '')
     .replace(/\[PO_ITEM_NOTES:\{[\s\S]*?\}\]/gi, '')
     .replace(/\[(?:สกุลเงิน|currency):[^\]]+\]/gi, '')
     .replace(/\[(?:Supplier\s*Ref|Ref\s*No|Supplier\s*Ref\s*No|Ref):[^\]]+\]/gi, '')
     .replace(/\[PO (?:Discount|Shipping) THB:\s*[\d.]+\]/gi, '')
     .replace(/\[PO Shipping (?:Currency|Amount):\s*[^\]]+\]/gi, '')
     .replace(/\[PO FX USDTHB:\s*[\d.]+\]/gi, '')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
@@ -38950,19 +38955,26 @@ async function printPO(poId) {
   if (!poShopName.endsWith('.COM')) poShopName += '.COM';
   bp.push('<div class="hd"><div><div class="shop-name">' + poShopName + '</div>');
   bp.push('<div style="font-size:11px;color:#555">'+getShopAddress(shop).split('\n').join('<br>')+'<br>Line OA : @sealthai &nbsp;|&nbsp; Website : www.sealthai.com &nbsp;|&nbsp; www.oilsealthai.com &nbsp;|&nbsp; www.oilsealthailand.com</div></div>');
-  bp.push('<div class="doc-type"><div>ใบสั่งซื้อ / Purchase Order</div><div class="doc-sub">( ต้นฉบับ / ORIGINAL )</div></div></div>');
+  bp.push('<div class="doc-type"><div>Purchase Order / ใบสั่งซื้อ</div><div class="doc-sub">( ORIGINAL / ต้นฉบับ )</div></div></div>');
   bp.push('<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;font-size:13px">');
-  bp.push('<div style="border:1px solid #bbb;border-radius:4px;padding:8px"><div style="font-size:10px;color:#777">Supplier / ผู้ขาย</div><div style="font-weight:600">'+po.supplier_name+'</div>'+(po.supplier_contact?'<div style="font-size:11px">'+po.supplier_contact+'</div>':'')+' </div>');
+  bp.push('<div style="border:1px solid #bbb;border-radius:4px;padding:8px"><div style="font-size:10px;color:#777">Supplier / ผู้ขาย</div><div style="font-weight:600">'+escapeHTML(po.supplier_name||'-')+'</div>'+(po.supplier_contact?'<div style="font-size:11px">'+escapeHTML(po.supplier_contact)+'</div>':'')+' </div>');
   bp.push('<div style="border:1px solid #bbb;border-radius:4px;padding:8px;text-align:right">');
   const supRef = getPOSupplierRef(po);
   const cleanNote = getCleanPONote(po.note);
-  bp.push('<div><span style="color:#777;font-size:11px">เลขที่ PO</span>&nbsp;&nbsp;<strong>'+(po.po_no||'-')+'</strong></div>');
-  if(supRef) bp.push('<div><span style="color:#777;font-size:11px">Ref No Supplier</span>&nbsp;&nbsp;<strong>'+escapeHTML(supRef)+'</strong></div>');
-  bp.push('<div><span style="color:#777;font-size:11px">วันที่</span>&nbsp;&nbsp;<strong>'+po.po_date+'</strong></div>');
-  if(po.expected_date) bp.push('<div><span style="color:#777;font-size:11px">คาดว่าจะรับ</span>&nbsp;&nbsp;<strong>'+po.expected_date+'</strong></div>');
-  if(isUSD || poShippingCurrency === 'USD') bp.push('<div><span style="color:#15803d;font-size:11px;font-weight:700">สินค้า: '+(isUSD?'USD':'THB')+' · ค่าส่ง: '+poShippingCurrency+'</span>&nbsp;&nbsp;<span style="color:#555;font-size:10.5px">(1 USD = ฿'+poRate.toFixed(2)+')</span></div>');
+  bp.push('<div><span style="color:#777;font-size:11px">PO No. / เลขที่ PO</span>&nbsp;&nbsp;<strong>'+escapeHTML(po.po_no||'-')+'</strong></div>');
+  if(supRef) bp.push('<div><span style="color:#777;font-size:11px">Supplier Ref. / อ้างอิงผู้ขาย</span>&nbsp;&nbsp;<strong>'+escapeHTML(supRef)+'</strong></div>');
+  bp.push('<div><span style="color:#777;font-size:11px">Date / วันที่</span>&nbsp;&nbsp;<strong>'+escapeHTML(po.po_date||'-')+'</strong></div>');
+  if(po.expected_date) bp.push('<div><span style="color:#777;font-size:11px">Expected Delivery / กำหนดรับ</span>&nbsp;&nbsp;<strong>'+escapeHTML(po.expected_date)+'</strong></div>');
+  if(isUSD || poShippingCurrency === 'USD') bp.push('<div><span style="color:#15803d;font-size:11px;font-weight:700">Items / สินค้า: '+(isUSD?'USD':'THB')+' · Shipping / ค่าส่ง: '+poShippingCurrency+'</span>&nbsp;&nbsp;<span style="color:#555;font-size:10.5px">(1 USD = ฿'+poRate.toFixed(2)+')</span></div>');
   bp.push('</div></div>');
-  bp.push('<table><thead><tr><th style="width:36px">#</th><th style="text-align:left">SKU</th><th style="text-align:left">Supplier SKU (THB / USD)</th><th style="width:60px">จำนวน</th><th style="width:100px;text-align:right">ราคาซื้อ/ชิ้น'+(isUSD?' (USD)':'')+'</th><th style="width:110px;text-align:right">รวม'+(isUSD?' (USD / THB)':'')+'</th></tr></thead><tbody>');
+  bp.push('<table><thead><tr>' +
+    '<th style="width:36px">#</th>' +
+    '<th style="text-align:left">Item / Description<div style="font-size:10px;font-weight:400;opacity:.85">รายการสินค้า</div></th>' +
+    '<th style="text-align:left">Supplier Code / Spec<div style="font-size:10px;font-weight:400;opacity:.85">รหัสและรายละเอียดผู้ขาย</div></th>' +
+    '<th style="width:65px">Qty<div style="font-size:10px;font-weight:400;opacity:.85">จำนวน</div></th>' +
+    '<th style="width:105px;text-align:right">Unit Price'+(isUSD?' (USD)':' (THB)')+'<div style="font-size:10px;font-weight:400;opacity:.85">ราคาซื้อ/ชิ้น</div></th>' +
+    '<th style="width:115px;text-align:right">Amount'+(isUSD?' (USD / THB)':' (THB)')+'<div style="font-size:10px;font-weight:400;opacity:.85">รวมเงิน</div></th>' +
+    '</tr></thead><tbody>');
   const MIN=10; const empties=Math.max(0,MIN-(items||[]).length);
   (items||[]).forEach((it,i)=>{
     const product = skuMap[it.product_id] || {};
@@ -39017,16 +39029,16 @@ async function printPO(poId) {
   });
   for(let i=0;i<empties;i++) bp.push('<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>');
   bp.push('</tbody></table>');
-  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>ยอดรวมสินค้า</span><span>'+formatPOAmount(totalTHB,isUSD,poRate)+'</span></div>');
-  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>หักส่วนลด</span><span>-'+formatPOAmount(discountTHB,isUSD,poRate)+'</span></div>');
-  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>บวกค่าส่ง</span><span>+'+formatPOShipping(po,poRate,isUSD?'USD':'THB')+'</span></div>');
-  if(vatTHB > 0) bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>VAT 7% ('+(po.vat_type === 'included' ? 'รวมใน' : 'บวกเพิ่ม')+')</span><span>'+formatPOAmount(vatTHB,isUSD,poRate)+'</span></div>');
-  bp.push('<div class="total-row"><span>ยอดรวมทั้งสิ้น / Total</span><span>'+(isUSD ? `$${grandTotalUSD.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})} <span style="font-size:13px;font-weight:normal;color:#444">(฿${grandTotalTHB.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})})</span>` : `฿${grandTotalTHB.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})}`)+'</span></div>');
-  if(cleanNote) bp.push('<div style="margin-top:10px;font-size:12px;color:#555;border:1px solid #ddd;border-radius:4px;padding:8px">หมายเหตุ: '+cleanNote+'</div>');
+  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>Subtotal / ยอดรวมสินค้า</span><span>'+formatPOAmount(totalTHB,isUSD,poRate)+'</span></div>');
+  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>Discount / หักส่วนลด</span><span>-'+formatPOAmount(discountTHB,isUSD,poRate)+'</span></div>');
+  bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>Shipping Fee / บวกค่าส่ง</span><span>+'+formatPOShipping(po,poRate,isUSD?'USD':'THB')+'</span></div>');
+  if(vatTHB > 0) bp.push('<div style="display:flex;justify-content:space-between;padding:5px 10px;border:1px solid #ccc;border-top:none"><span>VAT 7% ('+(po.vat_type === 'included' ? 'Included / รวมใน' : 'Excluded / บวกเพิ่ม')+')</span><span>'+formatPOAmount(vatTHB,isUSD,poRate)+'</span></div>');
+  bp.push('<div class="total-row"><span>Grand Total / ยอดรวมทั้งสิ้น</span><span>'+(isUSD ? `$${grandTotalUSD.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})} <span style="font-size:13px;font-weight:normal;color:#444">(฿${grandTotalTHB.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})})</span>` : `฿${grandTotalTHB.toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})}`)+'</span></div>');
+  if(cleanNote) bp.push('<div style="margin-top:10px;font-size:12px;color:#555;border:1px solid #ddd;border-radius:4px;padding:8px"><b>Note / หมายเหตุ:</b> '+escapeHTML(cleanNote)+'</div>');
   bp.push('<div class="sig-area">');
-  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">ผู้สั่งซื้อ</div></div>');
-  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">ผู้อนุมัติ</div></div>');
-  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">Supplier รับทราบ</div></div>');
+  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">Prepared By<div style="font-size:10.5px;font-weight:500">ผู้สั่งซื้อ</div></div></div>');
+  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">Approved By<div style="font-size:10.5px;font-weight:500">ผู้อนุมัติ</div></div></div>');
+  bp.push('<div class="sig-box"><div style="height:44px"></div><div class="sig-line"></div><div class="sig-label">Supplier Confirmation<div style="font-size:10.5px;font-weight:500">Supplier รับทราบ</div></div></div>');
   bp.push('</div>');
   bp.push('<'+'script>window.onload=function(){window.print();};</'+'script>');
   const w=window.open('','_blank','width=900,height=1100,scrollbars=yes');
