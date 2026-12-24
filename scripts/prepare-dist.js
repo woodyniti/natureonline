@@ -31,6 +31,7 @@ const rootFiles = [
   'lazada_summary_module.js',
   'marketplace_sale_adjust.js',
   'tax_analysis_module.js',
+  'tax_filing_module.js',
   'silicone_kit_bom.js'
 ];
 

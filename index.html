@@ -64,6 +64,7 @@ if ('serviceWorker' in navigator) {
 <script src="lazada_summary_module.js"></script>
 <script src="marketplace_sale_adjust.js"></script>
 <script src="tax_analysis_module.js"></script>
+<script src="tax_filing_module.js"></script>
 <script>
 // ── Defensive Fallbacks for Marketplace & Summary Helpers ──
 if (typeof window.ensureLazadaSummary !== 'function') {
@@ -2188,7 +2189,7 @@ function canSee(page) {
   if (role === 'admin') return page !== 'settings';
   const perms = currentUser?._perms || {};
   if (page === 'aiIntelligence' || page === 'contentstudio') return true;
-  if ((page === 'shopeeSummary' || page === 'lazadaSummary' || page === 'taxAnalysis') && (perms?.dashboard || perms?.orders || perms?.sales || perms?.products || perms?.purchase || perms?.finance || perms?.expenses)) return true;
+  if ((page === 'shopeeSummary' || page === 'lazadaSummary' || page === 'taxAnalysis' || page === 'taxFiling') && (perms?.dashboard || perms?.orders || perms?.sales || perms?.products || perms?.purchase || perms?.finance || perms?.expenses)) return true;
   if (page === 'stockPlanning' && perms?.products) return true;
   if (page === 'employeeLoans' && (perms?.employees || perms?.expenses || perms?.finance || perms?.sales || perms?.orders)) return true;
   if (page === 'gratuity' && (perms?.expenses || perms?.finance || perms?.sales || perms?.orders)) return true;
@@ -2219,6 +2220,7 @@ function renderSidebar() {
     {page:'shopeeSummary',  icon:'<img class="marketplace-summary-logo nav-logo" src="assets/shopee-summary-logo.png" alt="">', label: 'Shopee Summary'},
     {page:'lazadaSummary',  icon:'<img class="marketplace-summary-logo nav-logo" src="assets/lazada-summary-logo.png" alt="">', label: 'Lazada Summary'},
     {page:'taxAnalysis',    icon:'🏛️', label: 'วิเคราะห์ภาษี'},
+    {page:'taxFiling',      icon:'🧾', label: 'ศูนย์ยื่นภาษี (ภ.พ.30 / ภ.ง.ด.)'},
 
     {section: '💼 งานขาย', accent: true},
     {page:'customers',   icon:'👥', label: 'ลูกค้า & CRM'},
@@ -3283,6 +3285,7 @@ async function doLogout() {
 // ─── NAVIGATION ───────────────────────────────────────
 const pageTitles = {
   taxAnalysis: '🏛️ วิเคราะห์ภาษี · วางแผนนิติบุคคล & กองทุนสำรองภาษี',
+  taxFiling: '🧾 ศูนย์ยื่นภาษี · ภ.พ.30, ภ.ง.ด.3/53 & หนังสือรับรอง 50 ทวิ',
   shopeeSummary: 'Shopee Summary · สรุปยอดขาย & วางแผนสต๊อก/การตลาด',
   lazadaSummary: 'Lazada Summary · ยอดขาย รายรับจริง และวางแผนสต๊อก',
   dashboard: 'Dashboard ภาพรวม',
@@ -3334,7 +3337,7 @@ function showPage(page) {
   document.querySelectorAll('.mob-nav-item[data-page]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.page === page);
   });
-  const pages = { aiIntelligence, customers, marketplace, ownerDashboard, dashboard, monthly, shopee, shopeeSummary: window.shopeeSummary || (typeof shopeeSummary !== 'undefined' ? shopeeSummary : null), lazadaSummary: window.lazadaSummary || (typeof lazadaSummary !== 'undefined' ? lazadaSummary : null), taxAnalysis: window.taxAnalysis || (typeof taxAnalysis !== 'undefined' ? taxAnalysis : null), orders, quotations, expenses, gratuity, finance, products, stockPlanning, enquiry, chinaImport, stock, categories, employees, employeeLoans, suppliers, purchase, supplierWeeklyExpense, apinvoice, arinvoice, goodsreturn, users, settings, contentstudio };
+  const pages = { aiIntelligence, customers, marketplace, ownerDashboard, dashboard, monthly, shopee, shopeeSummary: window.shopeeSummary || (typeof shopeeSummary !== 'undefined' ? shopeeSummary : null), lazadaSummary: window.lazadaSummary || (typeof lazadaSummary !== 'undefined' ? lazadaSummary : null), taxAnalysis: window.taxAnalysis || (typeof taxAnalysis !== 'undefined' ? taxAnalysis : null), taxFiling: window.taxFiling || (typeof taxFiling !== 'undefined' ? taxFiling : null), orders, quotations, expenses, gratuity, finance, products, stockPlanning, enquiry, chinaImport, stock, categories, employees, employeeLoans, suppliers, purchase, supplierWeeklyExpense, apinvoice, arinvoice, goodsreturn, users, settings, contentstudio };
   if (pages[page]) return pages[page]();
 }
 
