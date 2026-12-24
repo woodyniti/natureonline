@@ -65,7 +65,7 @@ async function unpackExistingBomReceipts(kitId = null) {
   if (!sb || !currentShop?.id) return;
   const {data:kits,error:kitError} = await sb.from('products')
     .select('id,sku,name,stock_qty,application_note').eq('shop_id',currentShop.id)
-    .like('sku','ST-ORS-W-KIT-%');
+    .or('sku.like.ST-ORS-W-KIT-%,application_note.ilike.*BOM64*');
   if (kitError) { toast('โหลดชุด BOM ไม่สำเร็จ: '+kitError.message,'error'); return; }
   const targets = (kits||[]).filter(p => getProductBom(p) && (!kitId || p.id===kitId) && Number(p.stock_qty)>0);
   if (!targets.length) { toast('ไม่มีกล่อง BOM ที่ต้องแปลงเป็นรายตัว','info'); return; }
@@ -150,7 +150,7 @@ async function openSiliconeKitBom(kitId = null) {
         <span style="display:block;font-size:12px;margin-top:6px">ขาย ${fmtB(product.sell_price)} · กล่องจริง ${Number(product.stock_qty || 0)} · จัดชุดได้จากชิ้นส่วน ${getBomVirtualBoxCount(product,partProducts)} กล่อง</span>
       </button>`;
     }).join('');
-    showDynamicModal('BOM ชุด O-Ring Silicone',
+    showDynamicModal('BOM ชุดโอริงกล่อง (Silicone / EPDM)',
       `<p style="font-size:12px;color:var(--text3);margin:0 0 12px">กล่องที่รับเข้าจะแปลงเป็นสต๊อกรายตัว กล่องพร้อมขายจากชิ้นส่วนเป็นยอดเสมือนที่ใช้ชิ้นส่วนร่วมกัน ไม่บวกเป็นสต๊อกกายภาพซ้ำ</p>
        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;max-height:62vh;overflow:auto">${cards || '<p>ยังไม่มีชุด BOM</p>'}</div>`,
       `<button class="btn btn-secondary" onclick="closeModal('modal-dynamic')">ปิด</button><button class="btn btn-secondary" onclick="unpackExistingBomReceipts()">📦 แปลงกล่องคงเหลือเป็นรายตัว</button><button class="btn btn-primary" onclick="openSiliconeKitBomEditor(null)">➕ สร้าง Item BOM โอริงกล่องใหม่</button>`);
