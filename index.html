@@ -35858,6 +35858,9 @@ function renderPOSuggestionsTable() {
           <div style="font-size:11px;color:#64748b;margin-top:3px">
             ROP: <b>${fmt(p.rop || 0)}</b> · รอเข้า: <b>${fmt(inTransitVal)}</b>
           </div>
+          <div style="margin-top:3px">
+            <span style="background:${Number(p.factory_stock||0)>0?'#fef3c7':'#f8fafc'};color:${Number(p.factory_stock||0)>0?'#92400e':'#94a3b8'};border:1px solid ${Number(p.factory_stock||0)>0?'#fde68a':'#e2e8f0'};font-weight:700;padding:1px 6px;border-radius:4px;font-size:10.5px">🏭 รง.: ${fmt(Number(p.factory_stock||0))}</span>
+          </div>
         </td>
 
         <!-- Buy Price -->
@@ -37769,12 +37772,12 @@ async function loadPOSkuMap(items) {
   const productIds = [...new Set((items||[]).map(it=>it.product_id).filter(Boolean))];
   if (!productIds.length) return {};
   try {
-    let { data, error } = await sb.from('products').select('id,name,sku,supplier_sku,supplier_description,part_no,application_note').in('id', productIds);
+    let { data, error } = await sb.from('products').select('id,name,sku,supplier_sku,supplier_description,part_no,application_note,stock_qty,factory_stock').in('id', productIds);
     if (error || !data) {
-      const res = await sb.from('products').select('id,name,sku,supplier_sku,part_no,application_note').in('id', productIds);
+      const res = await sb.from('products').select('id,name,sku,supplier_sku,part_no,application_note,stock_qty').in('id', productIds);
       data = res.data;
     }
-    return Object.fromEntries((data||[]).map(p=>[p.id,p]));
+    return Object.fromEntries((data||[]).map(p=>[p.id, typeof normalizeProduct === 'function' ? normalizeProduct(p) : p]));
   } catch(e) {
     console.error('loadPOSkuMap error:', e);
     return {};
